@@ -5,8 +5,8 @@
 /// three -- which is what keeps the update prompt from telling a user they are
 /// current while the tag says otherwise.
 class AppRelease {
-  static const version = '0.3.35';
-  static const build = 47;
+  static const version = '0.3.36';
+  static const build = 48;
 
   /// The published releases of this repository are the update feed.
   static const repository = 'skeyboy/flutter_hongguo';
