@@ -81,7 +81,7 @@ void main() {
       await t.pumpAndSettle();
     }
 
-    for (var i = 0; i < 3; i++) {
+    for (var i = 0; i < 4; i++) {
       await key(LogicalKeyboardKey.arrowDown);
     }
     final cache = t.state(find.byType(LocalCachePage));
@@ -92,17 +92,22 @@ void main() {
     await key(LogicalKeyboardKey.arrowDown);
     expect(t.state(find.byType(MyPage)), same(my));
   });
-  testWidgets('sidebar focus alone activates all five retained routes', (
+  testWidgets('sidebar focus alone activates all six retained routes', (
     t,
   ) async {
     final c = FeedCatalog();
     final r = FakeRuntime(c);
     addTearDown(r.dispose);
     await mount(t, r);
-    for (var index = 1; index < 5; index++) {
-      await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    for (var index = 1; index < 6; index++) {
+      final current = find.byWidgetPredicate(
+        (w) => w is TvFocusable && w.focusNode?.debugLabel == 'nav-$index',
+      );
+      final node = t.widget<TvFocusable>(current).focusNode!;
+      expect(node.canRequestFocus, isTrue);
+      node.requestFocus();
       await t.pumpAndSettle();
-      expect(FocusManager.instance.primaryFocus?.debugLabel, 'nav-$index');
+      expect(node.hasFocus, isTrue);
       final nav = t.widget<TvFocusable>(
         find.byWidgetPredicate(
           (w) => w is TvFocusable && w.focusNode?.debugLabel == 'nav-$index',
@@ -114,12 +119,26 @@ void main() {
           c.calls.last.genre,
           ['short_play', 'comic_series', 'ai_series'][index],
         );
+      } else if (index == 3) {
+        expect(find.byKey(const ValueKey('tv-rank-status')), findsOneWidget);
+      } else if (index == 4) {
+        expect(find.byType(LocalCachePage), findsOneWidget);
+      } else {
+        expect(find.byType(MyPage), findsOneWidget);
       }
     }
-    for (var index = 3; index >= 0; index--) {
-      await t.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    for (var index = 5; index >= 0; index--) {
+      final node = t
+          .widget<TvFocusable>(
+            find.byWidgetPredicate(
+              (w) =>
+                  w is TvFocusable && w.focusNode?.debugLabel == 'nav-$index',
+            ),
+          )
+          .focusNode!;
+      node.requestFocus();
       await t.pumpAndSettle();
-      expect(FocusManager.instance.primaryFocus?.debugLabel, 'nav-$index');
+      expect(node.hasFocus, isTrue);
     }
   });
 

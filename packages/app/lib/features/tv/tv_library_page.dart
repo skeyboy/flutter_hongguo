@@ -11,6 +11,7 @@ import '../../platform/runtime.dart';
 import '../local_cache_page.dart';
 import '../my_page.dart';
 import 'tv_feed_page.dart';
+import 'tv_ranking_page.dart';
 
 /// A local router keeps the TV catalog isolated from the host's mobile routes.
 class TvLibraryPage extends StatefulWidget {
@@ -64,18 +65,31 @@ class _TvLibraryPageState extends State<TvLibraryPage> {
             ),
           NamedRouteDef(
             name: _sidebarRoutes[3],
-            path: 'local-cache',
+            path: 'ranking',
             builder: (_, data) => _TvSidebarPane(
               index: 3,
+              args: data.argsAs<_SidebarArgs>(),
+              child: TvRankingPage(
+                runtime: widget.runtime,
+                routeId: _sidebarRoutes[3],
+                active: data.argsAs<_SidebarArgs>().activeRoute,
+              ),
+            ),
+          ),
+          NamedRouteDef(
+            name: _sidebarRoutes[4],
+            path: 'local-cache',
+            builder: (_, data) => _TvSidebarPane(
+              index: 4,
               args: data.argsAs<_SidebarArgs>(),
               child: LocalCachePage(runtime: widget.runtime),
             ),
           ),
           NamedRouteDef(
-            name: _sidebarRoutes[4],
+            name: _sidebarRoutes[5],
             path: 'my',
             builder: (_, data) => _TvSidebarPane(
-              index: 4,
+              index: 5,
               args: data.argsAs<_SidebarArgs>(),
               child: MyPage(runtime: widget.runtime),
             ),
@@ -105,15 +119,20 @@ const _sidebarRoutes = [
   'TvShortCatalog',
   'TvComicCatalog',
   'TvAiCatalog',
+  'TvRanking',
   'TvLocalCache',
   'TvMy',
 ];
 
 class _SidebarArgs {
   final ValueNotifier<int> active;
+
+  /// §3 的 TvRankingPage.active 是 `ValueNotifier<String>`（routeId 判定），
+  /// 而 active 是侧栏索引 int；这里并挂一枚随索引同步的 routeId 通知器。
+  final ValueNotifier<String> activeRoute;
   final FocusScopeNode focus;
   final VoidCallback exitLeft;
-  const _SidebarArgs(this.active, this.focus, this.exitLeft);
+  const _SidebarArgs(this.active, this.activeRoute, this.focus, this.exitLeft);
 }
 
 class _TvSidebarPane extends StatelessWidget {
@@ -146,11 +165,12 @@ class _TvSidebarShell extends StatefulWidget {
 }
 
 class _TvSidebarShellState extends State<_TvSidebarShell> {
-  static const labels = ['短剧', '漫剧', 'AI 短剧', '本地缓存', '我的'];
+  static const labels = ['短剧', '漫剧', 'AI 短剧', '榜单', '本地缓存', '我的'];
   final selected = ValueNotifier(0);
-  final nav = List.generate(5, (i) => FocusNode(debugLabel: 'nav-$i'));
+  late final activeRoute = ValueNotifier<String>(_sidebarRoutes[0]);
+  final nav = List.generate(6, (i) => FocusNode(debugLabel: 'nav-$i'));
   final panes = List.generate(
-    5,
+    6,
     (i) => FocusScopeNode(
       debugLabel: 'tv-pane-$i',
       directionalTraversalEdgeBehavior: TraversalEdgeBehavior.stop,
@@ -158,10 +178,10 @@ class _TvSidebarShellState extends State<_TvSidebarShell> {
   );
   final remembered = <int, FocusNode>{};
   late final routes = [
-    for (var i = 0; i < 5; i++)
+    for (var i = 0; i < 6; i++)
       NamedRoute<_SidebarArgs>(
         _sidebarRoutes[i],
-        args: _SidebarArgs(selected, panes[i], _exitLeft),
+        args: _SidebarArgs(selected, activeRoute, panes[i], _exitLeft),
       ),
   ];
   TabsRouter? tabs;
@@ -185,6 +205,7 @@ class _TvSidebarShellState extends State<_TvSidebarShell> {
     if (selected.value == index) return;
     setState(() {
       selected.value = index;
+      activeRoute.value = _sidebarRoutes[index];
       tabs?.setActiveIndex(index);
     });
   }
@@ -224,6 +245,7 @@ class _TvSidebarShellState extends State<_TvSidebarShell> {
       node.dispose();
     }
     selected.dispose();
+    activeRoute.dispose();
     super.dispose();
   }
 
@@ -363,7 +385,7 @@ class _TvGenrePage extends StatefulWidget {
 
 class _TvGenrePageState extends State<_TvGenrePage> {
   static const genres = ['short_play', 'comic_series', 'ai_series'];
-  static const labels = ['短剧', '漫剧', 'AI 短剧', '本地缓存', '我的'];
+  static const labels = ['短剧', '漫剧', 'AI 短剧', '榜单', '本地缓存', '我的'];
   final nodes = <String, FocusNode>{};
   final themes = <String, List<CatalogFilter>>{};
   final selectedThemes = <String, String>{};
