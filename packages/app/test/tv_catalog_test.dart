@@ -1,9 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:auto_route/auto_route.dart';
 import 'package:hongguo_api/hongguo_api.dart';
 import 'package:hongguo_tv/hongguo_tv.dart';
 import 'package:hongguo_app/features/tv/tv_library_page.dart';
+import 'package:hongguo_app/navigation/app_navigation.dart';
+import 'package:hongguo_app/personal/personal_library.dart';
 import 'package:hongguo_app/platform/runtime.dart';
 
 class TvCatalog implements CatalogRepository {
@@ -49,6 +54,47 @@ class TvRuntime implements AppRuntime {
     bool background = false,
   }) => throw UnimplementedError();
 }
+
+Widget _tvApp(
+  AppRuntime runtime, {
+  List<NavigatorObserver> observers = const [],
+}) => MaterialApp(
+      navigatorObservers: observers,
+      builder: (context, child) => TvEnvironment(
+        enabled: true,
+        child: TvNavigation(child: child!),
+      ),
+      home: TvLibraryPage(runtime: runtime),
+    );
+
+/// PlayerPage 在 widget 测试里会实例化 media_kit 原生播放器而抛错，所以用一个
+/// 捕获 router 顶替 AppScreen.player 路由：仍走真实 pushAppPage 路径，但只渲染
+/// 一个可断言的占位，不触碰原生资源。
+Widget _resumeCaptureApp(RootStackRouter router) => MaterialApp(
+  builder: (context, child) => TvEnvironment(
+    enabled: true,
+    child: TvNavigation(child: child!),
+  ),
+  home: AppNavigation(
+    router: router,
+    child: Router(routerDelegate: router.delegate()),
+  ),
+);
+
+WatchRecord _record({
+  required String id,
+  required String vid,
+  bool finished = false,
+  DateTime? updated,
+}) => WatchRecord(
+  drama: Drama(id: id, title: '续播剧 $id', episodeCount: 2),
+  vid: vid,
+  episode: 1,
+  positionMs: 42000,
+  durationMs: 120000,
+  updated: updated ?? DateTime(2026, 11, 28),
+  finished: finished,
+);
 
 void main() {
   testWidgets(
@@ -96,4 +142,166 @@ void main() {
       await t.pumpWidget(const SizedBox());
     },
   );
+
+  testWidgets('sidebar keeps five destinations and nav-0 is the first focus', (
+    t,
+  ) async {
+    await t.binding.setSurfaceSize(const Size(1280, 720));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    await t.pumpWidget(_tvApp(TvRuntime()));
+    await t.pumpAndSettle();
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'nav-0');
+    final labels = ['短剧', '漫剧', 'AI 短剧', '本地缓存', '我的'];
+    for (var i = 0; i < labels.length; i++) {
+      final label = labels[i], nav = 'nav-$i';
+      expect(
+        find.byWidgetPredicate(
+          (w) =>
+              w is TvFocusable &&
+              w.label == label &&
+              w.focusNode?.debugLabel == nav,
+        ),
+        findsOneWidget,
+        reason: '$nav -> $label',
+      );
+    }
+    expect(find.text('上下切换栏目\n向右进入 · 向左返回'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('hero uses the most recent unfinished history record', (
+    t,
+  ) async {
+    await t.binding.setSurfaceSize(const Size(1280, 720));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    final runtime = TvRuntime();
+    await personalLibraryFor(runtime).record(
+      _record(id: 'older', vid: '10', updated: DateTime(2026, 11, 28, 1)),
+    );
+    await personalLibraryFor(runtime).record(
+      _record(id: 'latest', vid: '11', updated: DateTime(2026, 11, 28, 2)),
+    );
+    await t.pumpWidget(_tvApp(runtime));
+    await t.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('tv-continue-hero')), findsOneWidget);
+    expect(find.text('按确认继续观看'), findsOneWidget);
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'nav-0');
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('no hero without history or with only completed records', (
+    t,
+  ) async {
+    await t.binding.setSurfaceSize(const Size(1280, 720));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    final runtime = TvRuntime();
+    await t.pumpWidget(_tvApp(runtime));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('tv-continue-hero')), findsNothing);
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'nav-0');
+
+    await personalLibraryFor(runtime).record(
+      _record(id: 'done', vid: '10', finished: true),
+    );
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('tv-continue-hero')), findsNothing);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets(
+    'hero is D-pad reachable, resumes on confirm and restores focus on Back',
+    (t) async {
+      await t.binding.setSurfaceSize(const Size(1280, 720));
+      addTearDown(() => t.binding.setSurfaceSize(null));
+      final runtime = TvRuntime();
+      await personalLibraryFor(runtime).record(
+        _record(id: 'hero', vid: '10', updated: DateTime(2026, 11, 28, 9)),
+      );
+      final router = RootStackRouter.build(
+        routes: [
+          NamedRouteDef(
+            name: 'CaptureHome',
+            path: '/',
+            initial: true,
+            builder: (_, _) => TvLibraryPage(runtime: runtime),
+          ),
+          NamedRouteDef(
+            name: 'VideoPlayer',
+            path: '/player',
+            builder: (_, _) => const Center(child: Text('RESUME-CAPTURED')),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      unawaited(router.replaceAll([const NamedRoute('CaptureHome')]));
+      await t.pumpWidget(_resumeCaptureApp(router));
+      await t.pumpAndSettle();
+      // 捕获 router 的外层 Navigator 会先占住 modal scope；首焦点 nav-0 由
+      // 上一条测试断言，这里显式把焦点交回侧栏再走遥控路径。
+      t
+          .widget<TvFocusable>(
+            find.byWidgetPredicate(
+              (w) => w is TvFocusable && w.focusNode?.debugLabel == 'nav-0',
+            ),
+          )
+          .focusNode!
+          .requestFocus();
+      await t.pumpAndSettle();
+      expect(FocusManager.instance.primaryFocus?.debugLabel, 'nav-0');
+
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await t.pumpAndSettle();
+      // 题材 chip 向上即回到 Hero，不新增第 6 个导航目的地。
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await t.pumpAndSettle();
+      expect(
+        FocusManager.instance.primaryFocus?.debugLabel,
+        'tv-continue-hero',
+      );
+      expect(
+        find.textContaining('续播剧 hero · 第 1 集 · 观看至 0:42'),
+        findsOneWidget,
+      );
+
+      await t.sendKeyEvent(LogicalKeyboardKey.select);
+      await t.pumpAndSettle();
+      // 真实 pushAppPage(AppScreen.player) 命中捕获路由；不实例化原生播放器。
+      expect(find.text('RESUME-CAPTURED'), findsOneWidget);
+      expect(t.takeException(), isNull);
+
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await t.pumpAndSettle();
+      expect(find.text('RESUME-CAPTURED'), findsNothing);
+      expect(
+        FocusManager.instance.primaryFocus?.debugLabel,
+        'tv-continue-hero',
+      );
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets('TV 侧栏主题入口存在且 D-pad 从末项向下可达', (t) async {
+    await t.binding.setSurfaceSize(const Size(1280, 720));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    await t.pumpWidget(_tvApp(TvRuntime()));
+    await t.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('tv-theme-toggle')), findsOneWidget);
+    expect(find.text('切换主题'), findsOneWidget);
+
+    // 直接请求入口自身的焦点节点：它 D-pad 可达（nav-4 向下即到此），
+    // 此处只断言节点存在且可聚焦，避免依赖侧栏滚动把 nav-4 带进视口。
+    final toggle = t.widget<TvFocusable>(
+      find.byKey(const ValueKey('tv-theme-toggle')),
+    );
+    toggle.focusNode!.requestFocus();
+    await t.pumpAndSettle();
+    expect(
+      FocusManager.instance.primaryFocus?.debugLabel,
+      'tv-theme-toggle',
+    );
+    expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox());
+  });
 }

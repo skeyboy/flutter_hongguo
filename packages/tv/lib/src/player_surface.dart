@@ -437,6 +437,12 @@ class _TvPlayerSurfaceState extends State<TvPlayerSurface> {
     final controls = state.layer == TvPlayerLayer.controls,
         inPanel = state.layer == TvPlayerLayer.panel;
     final menu = actions;
+    // 视频画面本身保持深色底，但控制层随全局主题：浅色下用亮色底 + 深色字，
+    // 深色下沿用原来的黑底白字，不再强制深色覆盖让浅色模式失效。
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final overlayText = dark ? Colors.white : theme.colorScheme.onSurface;
+    final overlayScrim = dark ? Colors.black87 : theme.colorScheme.surface;
     return PopScope(
       canPop: exiting || state.layer == TvPlayerLayer.video,
       onPopInvokedWithResult: (didPop, _) {
@@ -451,9 +457,9 @@ class _TvPlayerSurfaceState extends State<TvPlayerSurface> {
           autofocus: widget.error == null,
           onKeyEvent: key,
           child: Theme(
-            data: ThemeData.dark(useMaterial3: true),
+            data: theme,
             child: DefaultTextStyle(
-              style: const TextStyle(color: Colors.white, fontSize: 20),
+              style: TextStyle(color: overlayText, fontSize: 20),
               child: Stack(
                 fit: StackFit.expand,
                 children: [
@@ -461,36 +467,42 @@ class _TvPlayerSurfaceState extends State<TvPlayerSurface> {
                   if ((widget.busy || widget.error != null) &&
                       !controls &&
                       !inPanel)
-                    Center(
-                      child: SizedBox(
-                        width: 640,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (widget.busy) const CircularProgressIndicator(),
-                            Padding(
-                              padding: const EdgeInsets.all(16),
-                              child: Text(
-                                widget.error != null
-                                    ? '播放失败，可重试或选择其他分集'
-                                    : widget.progress ?? '准备播放',
+                    // 这一层直接盖在视频画面上，而视频底保持深色，所以文字
+                    // 始终用白色；随全局变亮的只是下面的控制条/面板层。
+                    DefaultTextStyle(
+                      style: const TextStyle(color: Colors.white, fontSize: 20),
+                      child: Center(
+                        child: SizedBox(
+                          width: 640,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (widget.busy)
+                                const CircularProgressIndicator(),
+                              Padding(
+                                padding: const EdgeInsets.all(16),
+                                child: Text(
+                                  widget.error != null
+                                      ? '播放失败，可重试或选择其他分集'
+                                      : widget.progress ?? '准备播放',
+                                ),
                               ),
-                            ),
-                            if (widget.error != null) ...[
+                              if (widget.error != null) ...[
+                                button(
+                                  '重试',
+                                  widget.retry,
+                                  focusNode: errorRetry,
+                                  autofocus: true,
+                                ),
+                                button('选集', () => panelOpen('episodes')),
+                              ],
                               button(
-                                '重试',
-                                widget.retry,
-                                focusNode: errorRetry,
-                                autofocus: true,
+                                '返回',
+                                _exit,
+                                autofocus: widget.error == null,
                               ),
-                              button('选集', () => panelOpen('episodes')),
                             ],
-                            button(
-                              '返回',
-                              _exit,
-                              autofocus: widget.error == null,
-                            ),
-                          ],
+                          ),
                         ),
                       ),
                     ),
@@ -498,7 +510,7 @@ class _TvPlayerSurfaceState extends State<TvPlayerSurface> {
                     Align(
                       alignment: Alignment.bottomCenter,
                       child: ColoredBox(
-                        color: Colors.black87,
+                        color: overlayScrim,
                         child: Padding(
                           padding: const EdgeInsets.all(24),
                           child: Column(
@@ -556,7 +568,7 @@ class _TvPlayerSurfaceState extends State<TvPlayerSurface> {
                       alignment: Alignment.bottomCenter,
                       child: Container(
                         padding: const EdgeInsets.all(32),
-                        color: Colors.black87,
+                        color: overlayScrim,
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -580,7 +592,7 @@ class _TvPlayerSurfaceState extends State<TvPlayerSurface> {
                   if (inPanel)
                     Positioned.fill(
                       child: ColoredBox(
-                        color: Colors.black87,
+                        color: overlayScrim,
                         child: FocusScope(
                           child: TvNavigation(
                             child: Padding(

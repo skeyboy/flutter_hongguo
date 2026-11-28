@@ -72,8 +72,9 @@ class PlayerPage extends StatefulWidget {
 
 class _PlayerPageState extends State<PlayerPage>
     with WidgetsBindingObserver, RouteAware {
-  ThemeData get playbackTheme =>
-      macHost ? ThemeData.dark(useMaterial3: true) : Theme.of(context);
+  // macOS 窗口过去无条件强制深色，切到浅色后整页仍是深底；现在统一跟随
+  // 全局亮度，视频画面照旧由 _video() 保持黑底，控制条/选集面板随主题变亮。
+  ThemeData get playbackTheme => Theme.of(context);
 
   bool windowPinned = false;
   bool pinUpdating = false;

@@ -61,6 +61,8 @@ class _TvFocusableState extends State<TvFocusable> {
     label: widget.label,
     checked: widget.checked,
     selected: widget.selected,
+    // 焦点是独立语义位：与 checked/selected 各报各的，不互为因果。
+    focused: node.hasFocus,
     enabled: widget.onActivate != null,
     child: Actions(
       actions: {

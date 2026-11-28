@@ -7,9 +7,13 @@ import 'package:hongguo_api/hongguo_api.dart';
 import 'package:hongguo_tv/hongguo_tv.dart';
 
 import '../../localization/application_name.dart';
+import '../../navigation/app_navigation.dart';
+import '../../personal/personal_library.dart';
+import '../../personal/resume_detail.dart';
 import '../../platform/runtime.dart';
 import '../local_cache_page.dart';
 import '../my_page.dart';
+import '../player_page.dart';
 import 'tv_feed_page.dart';
 
 /// A local router keeps the TV catalog isolated from the host's mobile routes.
@@ -27,7 +31,7 @@ class _TvLibraryPageState extends State<TvLibraryPage> {
         name: 'TvCatalogShell',
         path: '/',
         initial: true,
-        builder: (_, _) => const _TvSidebarShell(),
+        builder: (_, _) => _TvSidebarShell(runtime: widget.runtime),
         children: [
           for (var i = 0; i < 3; i++)
             NamedRouteDef(
@@ -140,7 +144,8 @@ class _TvSidebarPane extends StatelessWidget {
 }
 
 class _TvSidebarShell extends StatefulWidget {
-  const _TvSidebarShell();
+  final AppRuntime runtime;
+  const _TvSidebarShell({required this.runtime});
   @override
   State<_TvSidebarShell> createState() => _TvSidebarShellState();
 }
@@ -149,6 +154,30 @@ class _TvSidebarShellState extends State<_TvSidebarShell> {
   static const labels = ['短剧', '漫剧', 'AI 短剧', '本地缓存', '我的'];
   final selected = ValueNotifier(0);
   final nav = List.generate(5, (i) => FocusNode(debugLabel: 'nav-$i'));
+  // 主题入口独立于 5 个目的地索引，不进 nav[]，不碰两次 Back 的层级。
+  final themeNode = FocusNode(debugLabel: 'tv-theme-toggle');
+
+  /// 深色 / 浅色之间切换并即时持久化。主题模式本身由全局 appSettingsProvider
+  /// 广播给 MaterialApp，这里只负责写入；虚线值（system）按当前亮度取反。
+  Future<void> _toggleTheme() async {
+    final runtime = widget.runtime;
+    if (runtime is! ConfigurableRuntime) return;
+    final current = runtime.settings.themeMode;
+    final brightness = Theme.of(context).brightness;
+    final isDark = current == 'dark' ||
+        (current != 'light' && brightness == Brightness.dark);
+    final next = isDark ? 'light' : 'dark';
+    try {
+      await runtime.saveSettings(runtime.settings.copyWith(themeMode: next));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(next == 'dark' ? '已切换到深色' : '已切换到浅色')),
+        );
+      }
+    } catch (_) {
+      // 存储失败时保持原主题，不给遥控留下无反馈的空按。
+    }
+  }
   final panes = List.generate(
     5,
     (i) => FocusScopeNode(
@@ -217,6 +246,7 @@ class _TvSidebarShellState extends State<_TvSidebarShell> {
   @override
   void dispose() {
     FocusManager.instance.removeListener(_rememberFocus);
+    themeNode.dispose();
     for (final node in nav) {
       node.dispose();
     }
@@ -284,18 +314,24 @@ class _TvSidebarShellState extends State<_TvSidebarShell> {
                                   _enterRight();
                                   return KeyEventResult.handled;
                                 }
-                                if (key == LogicalKeyboardKey.arrowUp ||
-                                    key == LogicalKeyboardKey.arrowDown) {
-                                  final next =
-                                      i +
-                                      (key == LogicalKeyboardKey.arrowUp
-                                          ? -1
-                                          : 1);
-                                  if (next >= 0 && next < nav.length) {
-                                    nav[next].requestFocus();
+                                  if (key == LogicalKeyboardKey.arrowUp ||
+                                      key == LogicalKeyboardKey.arrowDown) {
+                                    final next =
+                                        i +
+                                        (key == LogicalKeyboardKey.arrowUp
+                                            ? -1
+                                            : 1);
+                                    if (next >= 0 && next < nav.length) {
+                                      nav[next].requestFocus();
+                                    } else if (key ==
+                                            LogicalKeyboardKey.arrowDown &&
+                                        i == nav.length - 1) {
+                                      // 最后一个目的地向下落到主题入口（不在
+                                      // nav[] 里），D-pad 全程可达且不改索引。
+                                      themeNode.requestFocus();
+                                    }
+                                    return KeyEventResult.handled;
                                   }
-                                  return KeyEventResult.handled;
-                                }
                                 if (key == LogicalKeyboardKey.arrowLeft) {
                                   return KeyEventResult.handled;
                                 }
@@ -319,6 +355,50 @@ class _TvSidebarShellState extends State<_TvSidebarShell> {
                                 ),
                               ),
                             ),
+                          // 主题入口：D-pad 从最后一个目的地向下可达，独立于
+                          // nav[] 与两次 Back 层级；确认键在深/浅之间切换并持久化。
+                          Focus(
+                            canRequestFocus: false,
+                            onKeyEvent: (_, event) {
+                              if (event is KeyUpEvent) {
+                                return KeyEventResult.ignored;
+                              }
+                              final key = event.logicalKey;
+                              if (key == LogicalKeyboardKey.arrowUp) {
+                                nav.last.requestFocus();
+                                return KeyEventResult.handled;
+                              }
+                              if (key == LogicalKeyboardKey.arrowDown ||
+                                  key == LogicalKeyboardKey.arrowLeft ||
+                                  key == LogicalKeyboardKey.arrowRight) {
+                                return KeyEventResult.handled;
+                              }
+                              return KeyEventResult.ignored;
+                            },
+                            child: TvFocusable(
+                              key: const ValueKey('tv-theme-toggle'),
+                              label: '切换主题',
+                              focusNode: themeNode,
+                              onActivate: _toggleTheme,
+                              child: Padding(
+                                padding: const EdgeInsets.all(12),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Theme.of(context).brightness ==
+                                              Brightness.dark
+                                          ? Icons.dark_mode_outlined
+                                          : Icons.light_mode_outlined,
+                                      size: 20,
+                                    ),
+                                    const SizedBox(width: 10),
+                                    const Text('切换主题', style: TextStyle(fontSize: 18)),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
                           const Text(
                             '上下切换栏目\n向右进入 · 向左返回',
                             style: TextStyle(fontSize: 16),
@@ -346,6 +426,102 @@ class _FeedArgs {
   final ValueNotifier<String>? searchQuery;
   final GlobalKey pageKey = GlobalKey();
   _FeedArgs(this.genre, this.id, this.active, {this.theme, this.searchQuery});
+}
+
+/// TV 首页「继续观看」Hero。卡片本身就是焦点目标：描边/辉光/缩放完全复用
+/// [TvFocusable]，聚焦时在同一张卡内展开剧名/集数/进度，不另建预览浮层。
+class _ContinueWatchingHero extends StatefulWidget {
+  final WatchRecord record;
+  final VoidCallback onActivate;
+  const _ContinueWatchingHero({
+    required this.record,
+    required this.onActivate,
+  });
+  @override
+  State<_ContinueWatchingHero> createState() => _ContinueWatchingHeroState();
+}
+
+class _ContinueWatchingHeroState extends State<_ContinueWatchingHero> {
+  final node = FocusNode(debugLabel: 'tv-continue-hero');
+  bool focused = false;
+
+  void _onFocusChange(bool value) {
+    if (!mounted || focused == value) return;
+    setState(() => focused = value);
+  }
+
+  @override
+  void dispose() {
+    node.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final record = widget.record;
+    final progress = record.completed
+        ? '已看完，可重看'
+        : '观看至 ${record.positionMs ~/ 60000}:'
+            '${((record.positionMs ~/ 1000) % 60).toString().padLeft(2, '0')}';
+    // 固定高度：焦点展开详情时不推动下方题材 rail，避免焦点几何来回跳动。
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: TvFocusable(
+        key: const ValueKey('tv-continue-hero'),
+        focusNode: node,
+        label: '继续观看 ${record.drama.title}',
+        onActivate: widget.onActivate,
+        onFocusChange: _onFocusChange,
+        child: Container(
+          key: const ValueKey('tv-continue-hero-card'),
+          width: double.infinity,
+          height: 92,
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surfaceContainerHighest,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    Icons.play_circle_fill,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                  const SizedBox(width: 10),
+                  const Text(
+                    '继续观看',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              if (focused)
+                Text(
+                  '${record.drama.title} · 第 ${record.episode} 集 · $progress',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 17),
+                )
+              else
+                const Text(
+                  '按确认继续观看',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 15),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _TvGenrePage extends StatefulWidget {
@@ -378,6 +554,7 @@ class _TvGenrePageState extends State<_TvGenrePage> {
   TabsRouter? tabs;
   int get section => widget.index;
   late String lastRouteId;
+  late final PersonalLibrary library;
   String get genre => genres[section.clamp(0, 2)];
   String get selected => selectedThemes[genre] ?? '';
   FocusNode node(String id) =>
@@ -388,6 +565,8 @@ class _TvGenrePageState extends State<_TvGenrePage> {
     super.initState();
     lastRouteId = '$genre:';
     active.value = lastRouteId;
+    library = personalLibraryFor(widget.runtime);
+    library.addListener(_libraryChanged);
     widget.activeSection.addListener(_sidebarChanged);
     _registerRoutes(const []);
     unawaited(_initialize());
@@ -465,6 +644,54 @@ class _TvGenrePageState extends State<_TvGenrePage> {
 
   void _sidebarChanged() {
     active.value = widget.activeSection.value == section ? lastRouteId : '';
+  }
+
+  void _libraryChanged() {
+    if (mounted) setState(() {});
+  }
+
+  /// 首页（短剧）取历史里最近一条未完成记录；其余题材页保持基线。
+  WatchRecord? get heroRecord {
+    if (widget.index != 0) return null;
+    for (final record in library.history) {
+      if (!record.completed) return record;
+    }
+    return null;
+  }
+
+  Future<void> _continueHero(WatchRecord record) async {
+    final previous = FocusManager.instance.primaryFocus;
+    try {
+      final plan = await resolveResumeDetail(widget.runtime, record);
+      if (!mounted) return;
+      await pushAppPage<void>(
+        context,
+        AppScreen.player,
+        (_) => PlayerPage(
+          runtime: widget.runtime,
+          detail: plan.detail,
+          initialPosition: plan.start,
+          initialOffset: plan.offset,
+          cachedOnly: record.local,
+          cachedQuality: record.quality,
+        ),
+      );
+    } catch (_) {
+      // 续播不可达时焦点留在 Hero 本身，不给遥控留下无目标的空白页。
+    }
+    if (mounted && previous?.context != null) {
+      await WidgetsBinding.instance.endOfFrame;
+      if (mounted) previous!.requestFocus();
+    }
+  }
+
+  Widget _hero() {
+    final record = heroRecord;
+    if (record == null) return const SizedBox.shrink();
+    return _ContinueWatchingHero(
+      record: record,
+      onActivate: () => unawaited(_continueHero(record)),
+    );
   }
 
   Future<void> _searchDialog() async {
@@ -644,6 +871,7 @@ class _TvGenrePageState extends State<_TvGenrePage> {
   @override
   void dispose() {
     widget.activeSection.removeListener(_sidebarChanged);
+    library.removeListener(_libraryChanged);
     active.dispose();
     search.dispose();
     for (final q in queries.values) {
@@ -676,6 +904,7 @@ class _TvGenrePageState extends State<_TvGenrePage> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            _hero(),
             header(),
             Expanded(
               child: IndexedStack(

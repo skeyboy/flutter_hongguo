@@ -99,21 +99,26 @@ class _TvDetailPageState extends State<TvDetailPage> {
             uri.host.isNotEmpty
         ? url
         : null;
+    // 深色下保持原来的暗色海报墙；浅色下换成亮底 + 浅色蒙层，让正文的深色
+    // 文字有足够对比度，而不是把强加的深色主题留在浅色模式里。
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return ExcludeFocus(
       key: const ValueKey('tv-detail-backdrop'),
       child: IgnorePointer(
         child: Stack(
           fit: StackFit.expand,
           children: [
-            // Painted unconditionally: a missing or failed URL leaves a dark
-            // page instead of a white flash, and there is no spinner to steal
-            // the remote's attention.
-            const DecoratedBox(
+            // Painted unconditionally: a missing or failed URL still leaves a
+            // themed page (dark or light) instead of a white flash, and there
+            // is no spinner to steal the remote's attention.
+            DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
-                  colors: [Color(0xFF241C2E), Color(0xFF0B0B10)],
+                  colors: dark
+                      ? const [Color(0xFF241C2E), Color(0xFF0B0B10)]
+                      : const [Color(0xFFFFF7F2), Color(0xFFEFEAE4)],
                 ),
               ),
             ),
@@ -155,15 +160,19 @@ class _TvDetailPageState extends State<TvDetailPage> {
             // blackout carries most of the contrast (a gradient alone leaves
             // the bright top unreadable), the gradient keeps the bottom from
             // feeling like a void.
-            const DecoratedBox(
-              decoration: BoxDecoration(color: Color(0x6E000000)),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: dark ? const Color(0x6E000000) : const Color(0xCCFFFFFF),
+              ),
             ),
-            const DecoratedBox(
+            DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: [Color(0x59000000), Color(0xCC000000)],
+                  colors: dark
+                      ? const [Color(0x59000000), Color(0xCC000000)]
+                      : const [Color(0x99FFFFFF), Color(0xF2FFFFFF)],
                 ),
               ),
             ),
@@ -208,13 +217,14 @@ class _TvDetailPageState extends State<TvDetailPage> {
 
   @override
   Widget build(BuildContext context) => Theme(
-    // The page paints its own dark backdrop; inheriting the app's light theme
-    // here left dark 21-32px text on that backdrop, which is exactly the
-    // 「文字完全看不清楚」 report. A dark scheme keeps every inherited Text,
-    // icon and focus ring readable without touching each style.
-    data: ThemeData.dark(useMaterial3: true),
+    // 跟随全局亮度：深色沿用原来的暗色海报墙 + 白字，浅色下 _backdrop 换成
+    // 亮底后复用全局亮色主题，正文的深色文字才有对比度（此前强加深色导致
+    // 浅色模式整页深底，文字看不清）。
+    data: Theme.of(context),
     child: Scaffold(
-      backgroundColor: const Color(0xFF0B0B10),
+      backgroundColor: Theme.of(context).brightness == Brightness.dark
+          ? const Color(0xFF0B0B10)
+          : Theme.of(context).colorScheme.surface,
       // No Material AppBar: its leading arrow is the only way out of this route
       // on touch, it never takes the focus ring, and on a 10-foot screen an
       // arrow the remote cannot reach reads as decoration. The body carries an
