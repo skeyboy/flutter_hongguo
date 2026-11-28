@@ -287,4 +287,68 @@ void main() {
       semantics.dispose();
     }
   });
+
+  testWidgets('focused semantics is independent of checked and selected', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final focused = FocusNode(debugLabel: 'focused-target');
+    final idle = FocusNode(debugLabel: 'idle-target');
+    _disposeAfterTest(tester, [focused, idle]);
+    try {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: TvNavigation(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TvFocusable(
+                    key: const ValueKey('focused-checked'),
+                    label: 'focused-checked',
+                    focusNode: focused,
+                    autofocus: true,
+                    checked: true,
+                    selected: false,
+                    onActivate: () {},
+                    child: const SizedBox(width: 80, height: 40),
+                  ),
+                  TvFocusable(
+                    key: const ValueKey('idle-selected'),
+                    label: 'idle-selected',
+                    focusNode: idle,
+                    checked: false,
+                    selected: true,
+                    onActivate: () {},
+                    child: const SizedBox(width: 80, height: 40),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(focused.hasFocus, isTrue);
+      expect(idle.hasFocus, isFalse);
+
+      final on = tester.getSemantics(
+        find.byKey(const ValueKey('focused-checked')),
+      );
+      final off = tester.getSemantics(
+        find.byKey(const ValueKey('idle-selected')),
+      );
+      // focused 只跟 node.hasFocus 走，checked/selected 各报各的。
+      expect(on.flagsCollection.isFocused, Tristate.isTrue);
+      expect(on.flagsCollection.isChecked, CheckedState.isTrue);
+      expect(on.flagsCollection.isSelected, Tristate.isFalse);
+      expect(off.flagsCollection.isFocused, Tristate.isFalse);
+      expect(off.flagsCollection.isChecked, CheckedState.isFalse);
+      expect(off.flagsCollection.isSelected, Tristate.isTrue);
+    } finally {
+      semantics.dispose();
+    }
+  });
 }

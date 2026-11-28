@@ -12,10 +12,13 @@ import 'package:flutter/services.dart';
 import 'package:hongguo_api/hongguo_api.dart';
 import 'package:hongguo_core/hongguo_core.dart';
 
+import 'catalog_grid.dart';
+import '../personal/personal_library.dart';
 import '../platform/background/host_policy.dart';
 import '../platform/runtime.dart';
 import '../widgets/anchored_panel.dart';
 import '../widgets/brand.dart';
+import '../widgets/continue_watching_band.dart';
 import '../widgets/drama_card.dart';
 import '../widgets/drama_cover.dart';
 import '../widgets/hover_glow.dart';
@@ -78,6 +81,24 @@ class _LibraryPageState extends LibraryPageStateBase {
   /// that still live here, while the fields that were built from it now live one
   /// level up, and a `static` is not inherited.
   static const panes = kDiscoverPanes;
+
+  /// 发现页首屏「继续观看」横带的数据源。与「我的」页共用同一份个人记录，
+  /// 加载幂等（`PersonalLibrary.load` 只在首次取后端），刷新时通知本页重建横带。
+  late final PersonalLibrary _watchLibrary;
+  void _watchLibraryChanged() {
+    if (mounted) setState(() {});
+  }
+
+  /// 横带点卡的续播：复用「我的」页同一条解析链，但只进详情页——详情头已有
+  /// 「继续观看 / 重新观看 / 开始观看」三态与集数定位，避免在此复制整套播放准备。
+  Future<void> _resumeFromBand(WatchRecord record) async {
+    if (!mounted) return;
+    await pushAppPage<void>(
+      context,
+      AppScreen.detail,
+      (_) => DetailPage(runtime: widget.runtime, initial: record.drama),
+    );
+  }
 
   /// Which first-level page of the page the shell is asking about right now.
   /// Both pages answer with the shared 类型, which is the whole point of the
@@ -998,6 +1019,9 @@ class _LibraryPageState extends LibraryPageStateBase {
       paneFocus[pane]!.addListener(() => _onSearchFocus(pane));
       paneSearch[pane]!.addListener(() => _onSearchText(pane));
     }
+    _watchLibrary = personalLibraryFor(runtime);
+    _watchLibrary.addListener(_watchLibraryChanged);
+    unawaited(_watchLibrary.load().catchError((Object _) {}));
     catalogThemeHandoff.genre = genre;
     catalogThemeHandoff.addListener(_applyThemeAsk);
     unawaited(router.replaceAll([const NamedRoute('CatalogShell')]));
@@ -1050,6 +1074,7 @@ class _LibraryPageState extends LibraryPageStateBase {
     for (final controller in rowScroll.values) {
       controller.dispose();
     }
+    _watchLibrary.removeListener(_watchLibraryChanged);
     router.dispose();
     viewRev.dispose();
     super.dispose();
@@ -3455,6 +3480,19 @@ class _LibraryPageState extends LibraryPageStateBase {
               child: _sectionTitleAt(pane, slot, level2),
             ),
           ),
+          // P0「进入即接近内容」：发现页首屏的一条续播横带。只在发现页、无搜索词时
+          // 出现；数据为空时组件自身返回 SizedBox.shrink，不占首屏高度。
+          if (pane == 0 && queryOf(pane).isEmpty)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: padding),
+                child: ContinueWatchingBand(
+                  runtime: widget.runtime,
+                  library: _watchLibrary,
+                  onContinue: _resumeFromBand,
+                ),
+              ),
+            ),
           // §4 的第二入口：榜单升成目的地之后入口深了一层，触控族用这张卡补回来。它借的
           // 只是内容——`rankBoard` 不吃 genre/theme，所以点它只换目的地，不写这两页的层。
           // 没有行可排（这运行时没有榜）的时候它自己不占位；搜索吃了两层，它也跟着不在。
@@ -3511,11 +3549,10 @@ class _LibraryPageState extends LibraryPageStateBase {
             SliverPadding(
               padding: EdgeInsets.symmetric(horizontal: padding),
               sliver: SliverGrid(
-                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                  maxCrossAxisExtent: 210,
-                  mainAxisSpacing: 20,
-                  crossAxisSpacing: 14,
-                  childAspectRatio: 0.55,
+                gridDelegate: catalogGridDelegateFor(
+                  viewportWidth: viewportWidth,
+                  compact: compact,
+                  desktopHost: desktopHost,
                 ),
                 delegate: SliverChildBuilderDelegate(
                   (_, _) => Container(
@@ -3534,11 +3571,10 @@ class _LibraryPageState extends LibraryPageStateBase {
             SliverPadding(
               padding: EdgeInsets.symmetric(horizontal: padding),
               sliver: SliverGrid(
-                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                  maxCrossAxisExtent: 210,
-                  mainAxisSpacing: 20,
-                  crossAxisSpacing: 14,
-                  childAspectRatio: 0.55,
+                gridDelegate: catalogGridDelegateFor(
+                  viewportWidth: viewportWidth,
+                  compact: compact,
+                  desktopHost: desktopHost,
                 ),
                 delegate: SliverChildBuilderDelegate((context, index) {
                   final drama = f.items[index];

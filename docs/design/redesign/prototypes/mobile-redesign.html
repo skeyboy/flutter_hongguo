@@ -1,0 +1,1116 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>红果短剧 · Mobile 改版交互原型</title>
+<style>
+  :root{
+    color-scheme:dark;
+    --bg:#0d0e12; --surface:#17191f; --surface-2:#20232b; --surface-3:#272b34;
+    --text:#f5f5f7; --sub:#a1a5b0; --muted:#6b7080; --line:rgba(255,255,255,.09);
+    --brand:#ff4d3d; --brand2:#ff8a3d;
+    --grad:linear-gradient(135deg,#ff4d3d,#ff8a3d);
+    --r-card:12px; --r-pill:999px; --r-panel:16px;
+    /* 硬编码深色的可主题化落点：几何/字号/圆角 token 不动 */
+    --topbar-bg:rgba(13,14,18,.94);
+    --tabbar-bg:rgba(16,17,22,.98);
+    --phone-border:#22252d;
+    --phone-inset:inset 0 0 0 1px rgba(255,255,255,.05);
+    --brand-ink:#ffb3a8;        /* 品牌色压在深色底上的可读文字 */
+    --stripe-a:rgba(255,255,255,.04);
+    --stripe-b:rgba(255,255,255,.09);
+  }
+  /* 浅色 token：只覆盖颜色变量 + color-scheme，渐变 --grad 保留品牌识别 */
+  .phone.light{
+    color-scheme:light;
+    --bg:#f4f5f7; --surface:#fff; --surface-2:#eaecf1; --surface-3:#dfe2e9;
+    --text:#16181d; --sub:#4a5060; --muted:#82889a; --line:rgba(0,0,0,.10);
+    --brand2:#c25a00;           /* 浅底橙字加深，--grad 不随之变化 */
+    --topbar-bg:rgba(255,255,255,.94);
+    --tabbar-bg:rgba(255,255,255,.98);
+    --phone-border:#c9ccd4;
+    --phone-inset:inset 0 0 0 1px rgba(0,0,0,.04);
+    --brand-ink:#b3371f;        /* 浅底红字加深 */
+    --stripe-a:rgba(0,0,0,.05);
+    --stripe-b:rgba(0,0,0,.10);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;min-height:100%}
+  body{
+    background:#08090c;color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    display:flex;justify-content:center;align-items:flex-start;padding:28px;gap:30px;
+  }
+  .workspace{display:flex;gap:30px;align-items:flex-start;flex-wrap:wrap;justify-content:center}
+  .proto-head{max-width:390px;margin:0 0 14px}
+  .proto-head h1{margin:0 0 6px;font-size:18px;letter-spacing:.3px}
+  .proto-head p{margin:0;color:var(--sub);font-size:12px;line-height:1.6}
+  .proto-head .meta{display:inline-flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+  .proto-head .meta span{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:var(--r-pill);padding:3px 9px}
+
+  /* ---------- 手机外壳 ---------- */
+  .phone{
+    width:390px;height:844px;flex:0 0 auto;position:relative;
+    background:var(--bg);border:8px solid var(--phone-border);border-radius:46px;overflow:hidden;
+    box-shadow:0 34px 80px rgba(0,0,0,.65),var(--phone-inset);
+    display:flex;flex-direction:column;
+  }
+  .statusbar{
+    height:44px;flex:0 0 44px;display:flex;align-items:center;justify-content:space-between;
+    padding:0 24px;font-size:13px;font-weight:600;color:var(--text);z-index:20;
+  }
+  .statusbar .right{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--sub)}
+  .dot{width:6px;height:6px;border-radius:50%;background:var(--brand2);box-shadow:0 0 8px var(--brand2)}
+  .notch{
+    position:absolute;top:8px;left:50%;transform:translateX(-50%);
+    width:112px;height:24px;border-radius:var(--r-pill);background:#000;z-index:30;
+  }
+
+  /* ---------- 顶栏 ---------- */
+  .topbar{
+    flex:0 0 56px;height:56px;display:flex;align-items:center;gap:10px;
+    padding:0 14px;border-bottom:1px solid var(--line);background:var(--topbar-bg);z-index:12;
+  }
+  .logo{
+    width:32px;height:32px;flex:0 0 32px;border-radius:10px;background:var(--grad);
+    display:grid;place-items:center;font-weight:800;font-size:15px;color:#fff;
+    box-shadow:0 4px 14px rgba(255,77,61,.32);
+  }
+  .search{
+    flex:1;height:36px;border-radius:var(--r-pill);background:var(--surface-2);
+    display:flex;align-items:center;gap:8px;padding:0 12px;color:var(--muted);font-size:12px;
+    border:1px solid transparent;
+  }
+  .search:focus-within{border-color:rgba(255,77,61,.5)}
+  .search .ico{width:16px;height:16px}
+  .topbar h2{font-size:15px;margin:0;flex:1;font-weight:650}
+  .icon-btn{
+    width:36px;height:36px;flex:0 0 36px;border-radius:50%;border:1px solid var(--line);
+    background:var(--surface-2);color:var(--sub);display:grid;place-items:center;cursor:pointer;
+  }
+  .icon-btn.on{background:rgba(255,77,61,.16);border-color:rgba(255,77,61,.45);color:var(--brand-ink)}
+  .ico{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  /* 主题入口：深色显月亮、浅色显太阳；沿用 .ico 线条风格 */
+  #themeBtn .theme-ico-sun,#mineThemeBtn .theme-ico-sun{display:none}
+  #themeBtn.is-light .theme-ico-moon,#mineThemeBtn.is-light .theme-ico-moon{display:none}
+  #themeBtn.is-light .theme-ico-sun,#mineThemeBtn.is-light .theme-ico-sun{display:block}
+  #mineThemeBtn .theme-ico-moon,#mineThemeBtn .theme-ico-sun{margin-left:0}
+  #mineThemeBtn .theme-label{flex:1}
+
+  /* ---------- 滚动区 ---------- */
+  .scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
+  .scroll::-webkit-scrollbar{display:none}
+  .screen[hidden]{display:none!important}
+  .screen{animation:fade .2s ease}
+  @keyframes fade{from{opacity:.5;transform:translateY(5px)}to{opacity:1;transform:none}}
+  .screen-tag{
+    margin:10px 14px 4px;font-size:10px;letter-spacing:.6px;color:var(--muted);
+    display:flex;align-items:center;gap:7px;
+  }
+  .screen-tag b{color:var(--brand2);font-weight:700}
+  .screen-tag i{flex:1;height:1px;background:var(--line)}
+
+  /* ---------- 频道 tab ---------- */
+  .channels{
+    display:flex;gap:4px;padding:6px 14px 10px;overflow-x:auto;scrollbar-width:none;
+    white-space:nowrap;
+  }
+  .channels::-webkit-scrollbar{display:none}
+  .channel{
+    border:0;background:transparent;color:var(--sub);font-size:14px;padding:7px 12px;
+    border-radius:var(--r-pill);cursor:pointer;position:relative;font-weight:500;
+  }
+  .channel.active{color:var(--text);font-weight:700}
+  .channel.active::after{
+    content:"";position:absolute;left:50%;bottom:1px;transform:translateX(-50%);
+    width:18px;height:3px;border-radius:3px;background:var(--grad);
+  }
+
+  /* ---------- sticky 筛选带 ---------- */
+  .band-wrap{
+    position:sticky;top:0;z-index:10;background:var(--bg);
+    border-bottom:1px solid var(--line);
+  }
+  .band{transition:max-height .18s ease,opacity .18s ease,padding .18s ease;max-height:130px;overflow:hidden;padding:8px 14px 10px}
+  .band-wrap.collapsed .band{max-height:0;opacity:0;padding-top:0;padding-bottom:0}
+  .band-row{display:flex;gap:8px;align-items:center}
+  .chip-scroller{
+    flex:1;min-width:0;display:flex;gap:7px;overflow-x:auto;padding:2px 2px 6px;
+    scrollbar-width:none;-webkit-overflow-scrolling:touch;
+    mask-image:linear-gradient(90deg,#000 88%,transparent 100%);
+  }
+  .chip-scroller::-webkit-scrollbar{display:none}
+  .chip{
+    flex:0 0 auto;height:32px;padding:0 14px;border-radius:var(--r-pill);
+    border:1px solid var(--line);background:var(--surface-2);color:var(--sub);
+    font-size:12px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;
+  }
+  .chip.sel{background:rgba(255,77,61,.16);border-color:rgba(255,77,61,.55);color:var(--brand-ink);font-weight:600}
+  .chip.sel::before{content:"✓";font-size:11px;color:var(--brand-ink)}
+  .chip{min-height:36px}
+  .fp-chips .chip,.rank-top .chip,.rank-tracks .chip,.channels .channel,.band-miss .chip{min-height:44px}
+  .chip .cnt{font-size:9px;opacity:.72;margin-left:2px}
+  .dim-tag{font-size:10px;color:var(--brand2);margin-left:6px}
+  .fp-note{font-size:11px;color:var(--muted);line-height:1.6;margin:4px 0 0}
+  .rank-tracks{display:flex;gap:7px;padding:10px 14px 6px;overflow-x:auto;scrollbar-width:none;white-space:nowrap}
+  .rank-tracks::-webkit-scrollbar{display:none}
+  .rank-note{margin:0 14px 10px;padding:9px 11px;border-radius:10px;background:var(--surface-2);border:1px dashed var(--line);color:var(--sub);font-size:11px;line-height:1.5}
+  .rank-info .rv{color:var(--brand2);font-size:10px;margin-top:3px}
+  .band-miss{padding:2px 0}
+  .band-miss[hidden]{display:none}
+  .vocab-miss .band-row,.vocab-miss .slide-hint{display:none}
+  .chip.miss-chip{border-style:dashed;border-color:rgba(255,138,61,.5);color:var(--brand2)}
+  .ep.lock{color:var(--muted);background:repeating-linear-gradient(45deg,var(--stripe-a),var(--stripe-a) 6px,var(--stripe-b) 6px,var(--stripe-b) 12px)}
+  .band .icon-btn{width:32px;height:32px;flex-basis:32px}
+  .slide-hint{font-size:10px;color:var(--muted);margin-top:1px;padding-left:2px}
+  .band-mini{
+    display:none;align-items:center;justify-content:space-between;height:44px;padding:0 14px;
+    font-size:12px;color:var(--sub);cursor:pointer;
+  }
+  .band-mini b{color:var(--brand-ink);font-weight:600}
+  .band-wrap.collapsed .band-mini{display:flex}
+
+  /* ---------- 就地筛选面板 ---------- */
+  .filter-panel{display:none;padding:12px 14px 14px;background:var(--surface);border-bottom:1px solid var(--line)}
+  .filter-panel.open{display:block;animation:fade .18s ease}
+  .fp-head{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+  .fp-head h3{margin:0;font-size:14px}
+  .fp-head span{font-size:11px;color:var(--muted);flex:1}
+  .fp-group{margin-bottom:12px}
+  .fp-group>label{display:block;font-size:11px;color:var(--muted);margin-bottom:6px}
+  .fp-chips{display:flex;gap:7px;overflow-x:auto;scrollbar-width:none;padding-bottom:3px}
+  .fp-chips::-webkit-scrollbar{display:none}
+  .fp-foot{display:flex;gap:8px;margin-top:4px}
+  .soft-btn,.primary-btn{
+    height:38px;border-radius:10px;border:1px solid var(--line);background:var(--surface-2);
+    color:var(--sub);font-size:13px;cursor:pointer;padding:0 16px;display:inline-flex;
+    align-items:center;justify-content:center;gap:6px;
+  }
+  .primary-btn{border:0;background:var(--grad);color:#fff;font-weight:700;box-shadow:0 6px 18px rgba(255,77,61,.26)}
+
+  /* ---------- 双列网格 ---------- */
+  .section-head{display:flex;align-items:baseline;gap:8px;padding:16px 14px 10px}
+  .section-head h3{margin:0;font-size:16px;font-weight:700}
+  .section-head small{font-size:11px;color:var(--muted);flex:1}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px 10px;padding:0 14px 20px}
+  .card{cursor:pointer;min-width:0}
+  .poster{
+    position:relative;width:100%;padding-bottom:133.33%;border-radius:var(--r-card);
+    overflow:hidden;background:#252833;box-shadow:0 6px 16px rgba(0,0,0,.28);
+  }
+  .poster::after{
+    content:"";position:absolute;inset:0;
+    background:linear-gradient(180deg,transparent 40%,rgba(0,0,0,.72) 100%);
+  }
+  .poster .art{position:absolute;inset:0;display:grid;place-items:center}
+  .poster .art b{
+    font-size:52px;font-weight:900;color:rgba(255,255,255,.13);letter-spacing:4px;
+    writing-mode:vertical-rl;text-shadow:0 4px 20px rgba(0,0,0,.3);
+  }
+  .poster .corner{
+    position:absolute;top:8px;left:8px;z-index:2;font-size:10px;font-weight:700;
+    padding:3px 7px;border-radius:6px;background:var(--grad);color:#fff;
+    box-shadow:0 3px 10px rgba(0,0,0,.35);
+  }
+  .poster .corner.ghost{background:rgba(0,0,0,.5);border:1px solid rgba(255,255,255,.18)}
+  .poster .pcopy{position:absolute;left:10px;right:10px;bottom:9px;z-index:2}
+  .poster .pcopy strong{display:block;font-size:13px;line-height:1.3;color:#fff;text-shadow:0 2px 6px rgba(0,0,0,.6)}
+  .poster .pcopy em{font-style:normal;font-size:10px;color:rgba(255,255,255,.72)}
+  .p1{background:linear-gradient(155deg,#8e2434 0%,#43101f 48%,#140a10 100%)}
+  .p2{background:linear-gradient(155deg,#1d4f7a 0%,#122a4a 50%,#0a1019 100%)}
+  .p3{background:linear-gradient(155deg,#7a5420 0%,#4a2c12 50%,#150e09 100%)}
+  .p4{background:linear-gradient(155deg,#4b2a7a 0%,#281646 50%,#100a1a 100%)}
+  .p5{background:linear-gradient(155deg,#1f6b62 0%,#0f3b39 50%,#081616 100%)}
+  .p6{background:linear-gradient(155deg,#7a254f 0%,#3f1231 50%,#150a12 100%)}
+  .p7{background:linear-gradient(155deg,#3c4c80 0%,#1e2647 50%,#0a0d18 100%)}
+  .p8{background:linear-gradient(155deg,#8a4322 0%,#452114 50%,#160c08 100%)}
+  .card-meta{padding-top:7px}
+  .card-meta h4{margin:0;font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .card-meta .row{display:flex;align-items:center;gap:6px;margin-top:4px}
+  .card-meta .row small{font-size:10px;color:var(--muted);flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .follow{
+    border:1px solid rgba(255,77,61,.45);background:rgba(255,77,61,.12);color:var(--brand-ink);
+    font-size:10px;border-radius:var(--r-pill);padding:3px 8px;cursor:pointer;white-space:nowrap;
+  }
+  .follow.done{background:var(--surface-3);border-color:var(--line);color:var(--muted)}
+  .heat{color:var(--brand2);font-size:10px}
+
+  /* ---------- 榜单 ---------- */
+  .rank-top{display:flex;gap:8px;padding:8px 14px 12px;overflow-x:auto;scrollbar-width:none}
+  .rank-top::-webkit-scrollbar{display:none}
+  .rank-top .chip{flex:0 0 auto}
+  .top3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:0 14px 14px}
+  .top3 .poster{padding-bottom:133.33%}
+  .top3 .num{
+    position:absolute;top:0;left:0;z-index:3;width:26px;height:26px;border-radius:0 0 12px 0;
+    background:var(--grad);display:grid;place-items:center;font-size:12px;font-weight:800;color:#fff;
+  }
+  .rank-list{padding:0 14px 24px}
+  .rank-item{display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);cursor:pointer}
+  .rank-index{width:26px;text-align:center;font-size:15px;font-weight:800;color:var(--muted);font-style:italic}
+  .rank-item:nth-child(-n+3) .rank-index{color:var(--brand2)}
+  .rank-thumb{width:48px;height:64px;border-radius:8px;flex:0 0 48px;overflow:hidden;position:relative}
+  .rank-thumb .art{position:absolute;inset:0;display:grid;place-items:center;font-size:22px;font-weight:900;color:rgba(255,255,255,.16)}
+  .rank-info{flex:1;min-width:0}
+  .rank-info h4{margin:0 0 4px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .rank-info p{margin:0;font-size:11px;color:var(--muted)}
+
+  /* ---------- 详情 / 播放入口 ---------- */
+  .detail-hero{position:relative;height:290px;overflow:hidden}
+  .detail-hero .bg{position:absolute;inset:0;background:linear-gradient(150deg,#8e2434,#2c0f19 60%,#0d0e12)}
+  .detail-hero .bg::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.18),transparent 40%,#0d0e12 100%)}
+  .detail-hero .big{
+    position:absolute;inset:0;display:grid;place-items:center;font-size:110px;font-weight:900;
+    color:rgba(255,255,255,.12);writing-mode:vertical-rl;letter-spacing:6px;
+  }
+  .back-btn{position:absolute;top:14px;left:14px;z-index:4;width:34px;height:34px;border-radius:50%;
+    background:rgba(0,0,0,.4);border:1px solid rgba(255,255,255,.16);display:grid;place-items:center;cursor:pointer}
+  .hero-caption{position:absolute;left:16px;right:16px;bottom:14px;z-index:3}
+  .hero-caption h1{margin:0 0 6px;font-size:21px;font-weight:800;text-shadow:0 3px 12px rgba(0,0,0,.6)}
+  .hero-caption .tags{display:flex;gap:6px;flex-wrap:wrap}
+  .hero-caption .tags span{font-size:10px;padding:3px 8px;border-radius:var(--r-pill);background:rgba(255,255,255,.12);color:#fff}
+  .hero-caption .tags span.hot{background:var(--grad)}
+  .detail-body{padding:0 14px 28px}
+  .stat-row{display:flex;gap:18px;padding:10px 0 14px;border-bottom:1px solid var(--line)}
+  .stat-row div{font-size:11px;color:var(--muted)}
+  .stat-row b{display:block;font-size:15px;color:var(--text);margin-top:2px}
+  .stat-row b.orange{color:var(--brand2)}
+  .summary{font-size:12px;line-height:1.75;color:var(--sub);margin:14px 0}
+  .actions{display:flex;gap:9px;margin:6px 0 18px}
+  .actions .primary-btn{flex:1;height:44px;font-size:14px}
+  .actions .soft-btn{height:44px;padding:0 14px}
+  .ep-head{display:flex;align-items:center;gap:8px;margin:4px 0 10px}
+  .ep-head h3{margin:0;font-size:15px}
+  .ep-head small{color:var(--muted);font-size:11px;flex:1}
+  .ep-tabs{display:flex;gap:7px;margin-bottom:10px;overflow-x:auto;scrollbar-width:none}
+  .ep-tabs::-webkit-scrollbar{display:none}
+  .ep-tabs .chip{flex:0 0 auto}
+  .ep-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:7px}
+  .ep{height:38px;border-radius:8px;background:var(--surface-2);border:1px solid var(--line);
+    display:grid;place-items:center;font-size:12px;color:var(--sub);cursor:pointer}
+  .ep.cur{background:var(--grad);border-color:transparent;color:#fff;font-weight:800;box-shadow:0 4px 12px rgba(255,77,61,.3)}
+  /* .ep.lock 斜纹统一由上方 var(--stripe-a/b) 定义，浅色下改为深色斜纹；此处不再用白色透明覆盖 */
+  .rel{margin-top:22px}
+  .rel h3{font-size:15px;margin:0 0 10px}
+
+  /* ---------- 沉浸 feed（推荐 tab） ---------- */
+  .feed{height:100%;min-height:664px;position:relative;overflow:hidden;background:#050508}
+  .feed .stage{position:absolute;inset:0;display:grid;place-items:center;transition:background .3s}
+  .feed .stage b{font-size:120px;font-weight:900;color:rgba(255,255,255,.10);writing-mode:vertical-rl;letter-spacing:8px}
+  .feed .vignette{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.5),transparent 25%,transparent 58%,rgba(0,0,0,.86))}
+  .feed .ftop{position:absolute;top:14px;left:16px;right:16px;display:flex;align-items:center;gap:10px;z-index:3}
+  .feed .ftop .pill{font-size:11px;padding:5px 12px;border-radius:var(--r-pill);background:rgba(0,0,0,.42);border:1px solid rgba(255,255,255,.16)}
+  .feed .ftop .pill.live{background:var(--grad);border-color:transparent;font-weight:700}
+  .feed .rail{position:absolute;right:14px;bottom:110px;z-index:4;display:flex;flex-direction:column;gap:16px;align-items:center}
+  .feed .rail button{width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.18);
+    background:rgba(0,0,0,.4);color:#fff;display:grid;place-items:center;cursor:pointer;position:relative}
+  .feed .rail button span{position:absolute;bottom:-14px;font-size:9px;color:rgba(255,255,255,.7)}
+  .feed .rail button.on{background:var(--grad);border-color:transparent}
+  .feed .finfo{position:absolute;left:16px;right:78px;bottom:28px;z-index:4}
+  .feed .finfo h3{margin:0 0 6px;font-size:17px;text-shadow:0 2px 8px rgba(0,0,0,.6)}
+  .feed .finfo p{margin:0 0 8px;font-size:12px;color:rgba(255,255,255,.75)}
+  .feed .finfo .mini{font-size:10px;color:rgba(255,255,255,.6);display:flex;gap:10px}
+  .feed .swipe{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);z-index:3;
+    font-size:10px;color:rgba(255,255,255,.6);background:rgba(0,0,0,.35);padding:4px 10px;border-radius:var(--r-pill)}
+  .feed .arrow{position:absolute;left:50%;transform:translateX(-50%);z-index:5;font-size:10px;color:rgba(255,255,255,.55);cursor:pointer}
+  .feed .arrow.up{top:60px}.feed .arrow.down{bottom:74px}
+
+  /* ---------- 我的（简版） ---------- */
+  .mine{padding:16px 14px 30px}
+  .mine .hero{display:flex;align-items:center;gap:12px;padding:12px;background:var(--surface);border-radius:var(--r-panel);margin-bottom:16px}
+  .mine .hero .av{width:50px;height:50px;border-radius:50%;background:var(--grad);display:grid;place-items:center;font-weight:800;color:#fff}
+  .mine .hero b{font-size:15px}.mine .hero small{display:block;color:var(--muted);font-size:11px;margin-top:3px}
+  .mine h3{font-size:14px;margin:16px 0 8px}
+  .mine .mrow{display:flex;align-items:center;gap:10px;padding:14px;background:var(--surface);border-radius:12px;margin-bottom:8px;font-size:13px;cursor:pointer}
+  .mine .mrow .dotred{width:7px;height:7px;border-radius:50%;background:var(--brand);box-shadow:0 0 8px var(--brand)}
+  .mine .mrow .ico{margin-left:auto;color:var(--muted)}
+
+  /* ---------- 底部 tab ---------- */
+  .tabbar{
+    flex:0 0 64px;height:64px;display:flex;align-items:stretch;
+    border-top:1px solid var(--line);background:var(--tabbar-bg);z-index:14;
+  }
+  .tabbar button{
+    flex:1;border:0;background:transparent;color:var(--muted);cursor:pointer;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:10px;
+  }
+  .tabbar button .ico{width:22px;height:22px}
+  .tabbar button.active{color:var(--text)}
+  .tabbar button.active .ico{color:var(--brand);filter:drop-shadow(0 0 6px rgba(255,77,61,.5))}
+  .tabbar button.active span{color:var(--brand2)}
+
+  /* ---------- toast ---------- */
+  .toast{
+    position:absolute;left:50%;bottom:88px;transform:translate(-50%,12px);z-index:40;
+    background:rgba(32,35,43,.96);border:1px solid var(--line);color:#fff;
+    font-size:12px;padding:10px 16px;border-radius:var(--r-pill);opacity:0;pointer-events:none;
+    transition:opacity .2s,transform .2s;white-space:nowrap;box-shadow:0 10px 30px rgba(0,0,0,.5);
+  }
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+
+  /* ---------- 右侧说明 ---------- */
+  .notes{width:330px;max-width:100%;font-size:12px;color:var(--sub);line-height:1.7}
+  .notes h2{font-size:15px;color:var(--text);margin:0 0 10px}
+  .notes .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-panel);padding:14px;margin-bottom:14px;cursor:default}
+  .notes h3{font-size:13px;margin:0 0 8px;color:var(--text)}
+  .notes ol,.notes ul{margin:0;padding-left:18px}
+  .notes li{margin-bottom:6px}
+  .notes .jump{display:flex;flex-wrap:wrap;gap:7px;margin-top:8px}
+  .notes .jump button{border:1px solid var(--line);background:var(--surface-2);color:var(--sub);
+    font-size:11px;padding:6px 10px;border-radius:var(--r-pill);cursor:pointer}
+  .notes .jump button:hover{border-color:rgba(255,77,61,.5);color:var(--brand-ink)}
+  .notes .jump button.sel{border-color:rgba(255,77,61,.55);color:var(--brand-ink);background:rgba(255,77,61,.12)}
+  .notes .kbd{font-size:11px;color:var(--brand2)}
+  .notes .warn{color:var(--muted);font-size:11px}
+  @media(max-width:820px){body{padding:16px}.notes{width:390px}}
+</style>
+</head>
+<body>
+
+<!-- 图标定义：全部内联，无外链 -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></symbol>
+  <symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="2" fill="currentColor" stroke="none"/><circle cx="8" cy="17" r="2" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+  <symbol id="i-rank" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 9c0 5.8-8 11-8 11z"/></symbol>
+  <symbol id="i-comment" viewBox="0 0 24 24"><path d="M21 11.5a8 8 0 0 1-8 8 9 9 0 0 1-3-.5L4 21l1.5-4A8 8 0 1 1 21 11.5z"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.5M8.2 13.2l7.6 4.5"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M7 11l5 5 5-5M4 21h16"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l4 4 10-10"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8M10 21h4"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 2l1.8 6.2L20 10l-6.2 1.8L12 18l-1.8-6.2L4 10l6.2-1.8z"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6 9a7 7 0 0 1 12-2l2 2M18 15a7 7 0 0 1-12 2l-2-2"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.5 14.2A8.6 8.6 0 1 1 9.8 3.5a6.7 6.7 0 0 0 10.7 10.7z"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.42-1.41M17.66 6.34l1.41-1.41"/></symbol>
+</svg>
+
+<div class="workspace">
+  <div>
+    <div class="proto-head">
+      <h1>红果短剧 · Mobile 改版原型</h1>
+      <p>390 × 844 手机视口 · 深/浅主题可切换 + 红橙强调色 · 单文件离线可用</p>
+      <div class="meta"><span>关键屏 ① 发现首页</span><span>② 分类筛选</span><span>③ 榜单</span><span>④ 详情/播放入口</span></div>
+    </div>
+
+    <div class="phone" id="phone">
+      <div class="notch"></div>
+      <div class="statusbar">
+        <span>9:41</span>
+        <span class="right"><span class="dot"></span> Wi-Fi　100%</span>
+      </div>
+
+      <header class="topbar" id="topbar">
+        <div class="logo">红</div>
+        <label class="search" id="searchBox">
+          <svg class="ico"><use href="#i-search"></use></svg>
+          <span>搜索剧名、演员、题材</span>
+        </label>
+        <h2 id="topTitle" style="display:none">榜单</h2>
+        <button class="icon-btn" id="themeBtn" title="切换主题" aria-label="切换主题">
+          <svg class="ico theme-ico-moon"><use href="#i-moon"></use></svg>
+          <svg class="ico theme-ico-sun"><use href="#i-sun"></use></svg>
+        </button>
+        <button class="icon-btn" id="filterBtn" title="更多筛选" aria-label="更多筛选">
+          <svg class="ico"><use href="#i-filter"></use></svg>
+        </button>
+      </header>
+
+      <div class="scroll" id="scroll">
+
+        <!-- ① 发现首页 / 剧场 -->
+        <section class="screen" data-screen="discover">
+          <div class="screen-tag"><b>关键屏 ①</b> 发现首页 · 剧场 <i></i></div>
+          <div class="channels" id="channels">
+            <button class="channel active" data-ch="推荐" data-genre="short_play">推荐</button>
+            <button class="channel" data-ch="新剧" data-genre="short_play">新剧</button>
+            <button class="channel" data-ch="热剧" data-genre="short_play">热剧</button>
+            <button class="channel" data-ch="漫剧" data-genre="comic_series">漫剧</button>
+            <button class="channel" data-ch="AI剧" data-genre="ai_series">AI剧</button>
+          </div>
+
+          <div class="band-wrap" id="bandWrap">
+            <div class="band">
+              <div class="band-row" id="bandRow">
+                <div class="chip-scroller" id="themeRow">
+                  <button class="chip sel" data-theme="全部">全部</button>
+                  <button class="chip" data-theme="都市">都市</button>
+                  <button class="chip" data-theme="甜宠">甜宠</button>
+                  <button class="chip" data-theme="逆袭">逆袭</button>
+                  <button class="chip" data-theme="古装">古装</button>
+                  <button class="chip" data-theme="悬疑">悬疑</button>
+                  <button class="chip" data-theme="家庭">家庭</button>
+                  <button class="chip" data-theme="玄幻">玄幻</button>
+                  <button class="chip" data-theme="乡村">乡村</button>
+                </div>
+                <button class="icon-btn" id="moreFilter" title="更多筛选" aria-label="更多筛选">
+                  <svg class="ico"><use href="#i-filter"></use></svg>
+                </button>
+              </div>
+              <div class="band-miss" id="bandMiss" hidden></div>
+              <div class="slide-hint">← 左右滑动查看全部题材 · 向下滚动自动收起筛选带 →</div>
+            </div>
+            <div class="band-mini" id="bandMini">
+              <span><b id="miniSel">全部</b> · 筛选已应用</span>
+              <span>展开筛选 <svg class="ico" style="width:14px;height:14px;vertical-align:-3px;transform:rotate(-90deg)"><use href="#i-chevron"></use></svg></span>
+            </div>
+          </div>
+
+          <!-- ② 分类 / 更多筛选（就地展开，不跳页、不弹大表单） -->
+          <div class="filter-panel" id="filterPanel">
+            <div class="fp-head">
+              <h3>分类 · 更多筛选</h3><span>点击即生效，无需「应用」</span>
+              <button class="icon-btn" id="closeFilter" style="width:28px;height:28px;flex-basis:28px" aria-label="收起筛选">
+                <svg class="ico" style="width:16px;height:16px"><use href="#i-plus"></use></svg>
+              </button>
+            </div>
+            <div id="fpBody"></div>
+            <div class="fp-foot">
+              <button class="soft-btn" id="resetFilter">重置本组</button>
+              <button class="primary-btn" id="doneFilter">收起面板</button>
+            </div>
+          </div>
+
+          <div class="section-head"><h3 id="feedTitle">为你推荐</h3><small id="resultCount">按类型 + 排序浏览</small></div>
+          <div class="grid" id="grid"></div>
+        </section>
+
+        <!-- ③ 榜单 -->
+        <section class="screen" data-screen="rank" hidden>
+          <div class="screen-tag"><b>关键屏 ③</b> 榜单 · 赛道 / 榜块 / 位次 <i></i></div>
+          <div class="rank-tracks" id="trackRow"></div>
+          <div class="rank-top" id="rankTabs"></div>
+          <div class="rank-note" id="rankNote"></div>
+          <div class="top3" id="top3"></div>
+          <div class="rank-list" id="rankList"></div>
+        </section>
+
+        <!-- ④ 详情 / 播放入口 -->
+        <section class="screen" data-screen="detail" hidden>
+          <div class="detail-hero">
+            <div class="bg"></div><div class="big" id="detailBig">和离后</div>
+            <button class="back-btn" id="detailBack" aria-label="返回"><svg class="ico"><use href="#i-back"></use></svg></button>
+            <div class="hero-caption">
+              <h1 id="detailTitle">和离后我带女儿横扫魔域</h1>
+              <div class="tags" id="detailTags"></div>
+            </div>
+          </div>
+          <div class="detail-body">
+            <div class="stat-row" id="detailStats"></div>
+            <p class="summary">上游榜卡发布剧名、集数、评分、徽标、热度与占位主色，但未发布简介字段；此处不填充编造剧情。</p>
+            <div class="actions">
+              <button class="primary-btn" id="playBtn"><svg class="ico" style="width:18px;height:18px"><use href="#i-play"></use></svg><span id="playLabel">播放第 1 集</span></button>
+              <button class="soft-btn" id="detailFollow"><svg class="ico" style="width:18px;height:18px"><use href="#i-plus"></use></svg>追更</button>
+              <button class="soft-btn" id="downloadBtn"><svg class="ico" style="width:18px;height:18px"><use href="#i-download"></use></svg>缓存</button>
+            </div>
+            <div class="ep-head"><h3>选集</h3><small>限免余额 12 集（占位）· 门禁集斜纹 + 文字标注</small></div>
+            <div class="ep-tabs"><button class="chip sel">1–15</button><button class="chip">16–30</button><button class="chip">31–45</button><button class="chip">46–66</button></div>
+            <div class="ep-grid" id="epGrid"></div>
+            <div class="rel">
+              <h3>看了这部剧的人还在看</h3>
+              <div class="grid" id="relGrid" style="padding:0"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 推荐 tab：沉浸式 feed -->
+        <section class="screen" data-screen="feed" hidden>
+          <div class="feed" id="feed">
+            <div class="stage" id="feedStage"><b id="feedBig">和离后</b></div>
+            <div class="vignette"></div>
+            <div class="ftop"><span class="pill live">推荐 · 沉浸看</span><span class="pill">上下滑切集</span></div>
+            <div class="arrow up" id="feedUp">▲ 上一部</div>
+            <div class="arrow down" id="feedDown">▼ 下一部</div>
+            <div class="rail">
+              <button id="feedLike"><svg class="ico"><use href="#i-heart"></use></svg><span>点赞</span></button>
+              <button><svg class="ico"><use href="#i-comment"></use></svg><span>评论</span></button>
+              <button id="feedFollow"><svg class="ico"><use href="#i-bell"></use></svg><span>追更</span></button>
+              <button><svg class="ico"><use href="#i-share"></use></svg><span>分享</span></button>
+            </div>
+            <div class="finfo">
+              <h3 id="feedCardTitle">沉浸播放</h3>
+              <p id="feedSub">第 1 集 · 沉浸连播</p>
+              <div class="mini" id="feedMini"><span>沉浸播放</span></div>
+            </div>
+            <div class="swipe">↑ 上滑切下一集 / 下一部剧</div>
+          </div>
+        </section>
+
+        <!-- 我的（简版） -->
+        <section class="screen" data-screen="mine" hidden>
+          <div class="screen-tag"><b>补充屏</b> 我的 · 追更 / 历史 / 缓存 / 设置 <i></i></div>
+          <div class="mine">
+            <div class="hero"><div class="av">红</div><div><b>红果观众</b><small>已追 12 部 · 缓存 8 部</small></div></div>
+            <h3>我的追剧</h3>
+            <div class="mrow"><span class="dotred"></span>和离后我带女儿横扫魔域 <small>全1000集</small><svg class="ico"><use href="#i-chevron"></use></svg></div>
+            <div class="mrow"><span class="dotred"></span>学法律的玄学大师，很常见吗第二季 <small>全236集</small><svg class="ico"><use href="#i-chevron"></use></svg></div>
+            <h3>观看历史 / 设置</h3>
+            <div class="mrow"><svg class="ico"><use href="#i-clock"></use></svg>继续观看 <svg class="ico"><use href="#i-chevron"></use></svg></div>
+            <div class="mrow"><svg class="ico"><use href="#i-download"></use></svg>本地缓存 <svg class="ico"><use href="#i-chevron"></use></svg></div>
+            <div class="mrow"><svg class="ico"><use href="#i-filter"></use></svg>设置（已收进「我的」） <svg class="ico"><use href="#i-chevron"></use></svg></div>
+            <div class="mrow" id="mineThemeBtn" role="button" tabindex="0" aria-label="切换主题">
+              <svg class="ico theme-ico-moon"><use href="#i-moon"></use></svg>
+              <svg class="ico theme-ico-sun"><use href="#i-sun"></use></svg>
+              <span class="theme-label">深色模式 · 点击切浅色</span>
+              <svg class="ico"><use href="#i-chevron"></use></svg>
+            </div>
+          </div>
+        </section>
+
+      </div>
+
+      <nav class="tabbar" id="tabbar">
+        <button data-screen="feed" class="active"><svg class="ico"><use href="#i-home"></use></svg><span>推荐</span></button>
+        <button data-screen="discover"><svg class="ico"><use href="#i-grid"></use></svg><span>剧场</span></button>
+        <button data-screen="rank"><svg class="ico"><use href="#i-rank"></use></svg><span>榜单</span></button>
+        <button data-screen="mine"><svg class="ico"><use href="#i-user"></use></svg><span>我的</span></button>
+      </nav>
+
+      <div class="toast" id="toast"></div>
+    </div>
+  </div>
+
+  <aside class="notes">
+    <div class="card">
+      <h2>这个原型在验证什么</h2>
+      <ul>
+        <li><span class="kbd">① 发现首页</span>：频道 tab + sticky 题材带 + 双列封面网格（3:4）。</li>
+        <li><span class="kbd">② 分类筛选</span>：点「筛选」就地展开多维度面板，题材横滑，点击即生效。</li>
+        <li><span class="kbd">③ 榜单</span>：赛道 × 榜块两层（现读现画）+ TOP3 + 位次列表；无周期/日历。</li>
+        <li><span class="kbd">④ 详情/播放</span>：追更、缓存、选集 1–15 / 16–30 分批。</li>
+      </ul>
+      <div class="jump">
+        <button data-jump="discover">① 发现首页</button>
+        <button data-jump="filter">② 分类筛选</button>
+        <button data-jump="rank">③ 榜单</button>
+        <button data-jump="detail">④ 详情</button>
+        <button data-jump="feed">沉浸 feed</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>交互提示</h3>
+      <ol>
+        <li>题材行<b>左右滑动</b>，项数按类型现算（真人剧 29 / 漫剧 8 / AI剧 8），选中态含对勾。</li>
+        <li>在剧场页<b>向下滚动</b>，筛选带自动收起为细条；向上滚动或点细条恢复。</li>
+        <li>点右上角<b>筛选图标</b>或题材行右侧按钮，就地展开「分类 · 更多筛选」。</li>
+        <li><b>点任意卡片</b>进入短剧详情 / 播放入口；点「追更」「缓存」有状态反馈。</li>
+        <li>底部 tab 切换 4 个一级页面；「推荐」是沉浸式竖屏 feed。</li>
+        <li>沉浸 feed 点上下箭头（或上下滑）切剧，右侧互动条可点赞/追更。</li>
+      </ol>
+    </div>
+
+    <div class="card">
+      <h3>设计取舍（对比行业）</h3>
+      <ul>
+        <li>借鉴红果：双浏览模式、双列网格、追更红点、选集分批、9:16 沉浸。</li>
+        <li>借鉴抖音/快手：底部剧场入口、顶部题材筛选、自动连播。</li>
+        <li>借鉴 B 站/爱奇艺/腾讯视频：频道 tab、多维度筛选、断点续播、投屏位。</li>
+        <li><b>不照搬</b>：金币福利、广告解锁、会员付费墙（与本项目免费聚合定位冲突）。</li>
+      </ul>
+      <p class="warn">注：封面以 <code>color_dominate</code> 真值主色占位，非真实剧集海报；剧名/集数/热度/评分/徽标均取自 <code>docs/evidence/ranking-fields/</code> 四次实机取样。设计依据见 <code>mobile-research.md</code>。</p>
+    </div>
+
+    <div class="card">
+      <h3>数据状态开关（真值 / 缺行 / 赛道漂移）</h3>
+      <div class="jump">
+        <button id="stateNormal" class="sel">词表正常</button>
+        <button id="stateMiss">词表缺行</button>
+      </div>
+      <div class="jump" style="margin-top:8px">
+        <button id="sampleLive" class="sel">赛道 live-sample</button>
+        <button id="sampleS3">赛道 sample-3</button>
+      </div>
+      <p class="warn">词表缺行：题材带整行消失 +「这次没回，回落上次」+ 重试；列表仍按类型 + 排序出内容，榜单不受影响。sample-3：赛道顺序变化（真人剧/漫剧互换）、全部赛道缺臻果榜、演员 0→2 块——条数与顺序一律从 cell_selector 现读，不写死。</p>
+    </div>
+  </aside>
+</div>
+
+<script>
+(function(){
+"use strict";
+/* ===== 唯一数据源：原样内联自 discover-filters-ranking.html（evidence 四次实机取样导出） ===== */
+const API={
+  sampledAt:"2026-10-30T02:04:01Z",
+  panelRuns:["2026-10-30T02:05:04Z","2026-10-30T02:04:01Z"],
+  dims:{"short_play":{"genre":{"label":"全部体裁","items":[["真人剧","short_play"],["漫剧","comic_series"],["AI剧","ai_series"]]},"category_dim_theme":{"label":"全部主题","items":[["悬疑","cate_165"],["宫斗","cate_246"],["脑洞","cate_262"],["青春","cate_297"],["动作","cate_302"],["喜剧","cate_303"],["古言","cate_439"],["抗战","cate_504"],["灵异","cate_751"],["仙侠","cate_1013"],["玄幻","cate_1019"],["奇幻","cate_1020"],["现言","cate_1021"],["年代爱情","cate_1022"],["民国爱情","cate_1025"],["志怪","cate_1027"],["战神","cate_1038"],["权谋","cate_1047"],["女性成长","cate_1048"],["科幻","cate_1092"],["法律","cate_1136"],["刑侦","cate_1148"],["求生","cate_1168"],["武侠","cate_1172"],["种田","cate_1180"],["恐怖","cate_1219"],["商战","cate_1225"],["家国情怀","cate_1235"],["民国传奇","cate_1240"]]},"category_dim_role":{"label":"全部设定","items":[["系统","cate_19"],["神豪","cate_20"],["神医","cate_26"],["重生","cate_36"],["穿越","cate_37"],["娱乐圈","cate_43"],["甜宠","cate_96"],["先婚后爱","cate_265"],["马甲","cate_266"],["特种兵","cate_375"],["病娇","cate_380"],["青梅竹马","cate_387"],["萌宠","cate_428"],["破镜重圆","cate_475"],["一见钟情","cate_477"],["医生","cate_487"],["丧尸","cate_582"],["异能","cate_598"],["白月光","cate_615"],["追妻火葬场","cate_616"],["大女主","cate_760"],["姐弟恋","cate_762"],["黑道","cate_826"],["灵魂互换","cate_831"],["家长里短","cate_862"],["玄学","cate_929"],["豪门","cate_936"],["传承觉醒","cate_1007"],["虐恋","cate_1008"],["小人物","cate_1010"],["反派主角","cate_1042"],["赘婿逆袭","cate_1044"],["强者回归","cate_1045"],["强强联合","cate_1049"],["打脸虐渣","cate_1051"],["暴富","cate_1191"],["双向救赎","cate_1200"],["大男主","cate_1207"],["方言","cate_1255"],["捞偏门","cate_1287"],["福宝","cate_1291"],["业界精英","cate_1293"]]},"category_dim_epoch":{"label":"全部背景","items":[["都市","cate_1"],["校园","cate_4"],["乡村","cate_11"],["年代","cate_79"],["职场","cate_127"],["民国","cate_390"],["架空","cate_452"],["现代","cate_757"],["古代","cate_758"],["宫廷","cate_1153"],["荒岛","cate_1162"]]},"sort":{"label":"全部推荐","items":[["最新上架","online_time"],["最高热度","hot_score"],["最高收藏","hot_collect"]]},"gender":{"label":"全部受众","items":[["男频","1"],["女频","0"]]},"online_time":{"label":"全部时间","items":[["7天内上新","days_7"],["14天内上新","days_14"],["30天内上新","days_30"],["90天内上新","days_90"]]}},"comic_series":{"genre":{"label":"全部体裁","items":[["真人剧","short_play"],["漫剧","comic_series"],["AI剧","ai_series"]]},"category_dim_theme":{"label":"全部主题","items":[["奇幻","cate_6"],["玄幻","cate_7"],["末世","cate_68"],["剧情","cate_316"],["脑洞","cate_755"],["豪门","cate_936"],["科幻","cate_1092"],["冒险","cate_1182"]]},"category_dim_role":{"label":"全部设定","items":[["系统","cate_19"],["总裁","cate_29"],["重生","cate_36"],["穿越","cate_37"],["娱乐圈","cate_43"],["异能","cate_598"],["逆袭","cate_739"],["反转","cate_756"]]},"category_dim_epoch":{"label":"全部背景","items":[["都市","cate_1"],["校园","cate_4"],["乡村","cate_11"],["年代","cate_79"],["职场","cate_127"],["民国","cate_390"],["架空","cate_452"],["异界","cate_599"],["古代","cate_758"]]},"sort":{"label":"全部推荐","items":[["最新上架","online_time"],["最高热度","hot_score"],["最高收藏","hot_collect"]]},"gender":{"label":"全部受众","items":[["男频","1"],["女频","0"]]},"creation_status":{"label":"全部状态","items":[["已完结","creation_status_0"],["连载中","creation_status_1"]]},"online_time":{"label":"全部时间","items":[["7天内上新","days_7"],["14天内上新","days_14"],["30天内上新","days_30"],["90天内上新","days_90"]]},"category_dim_art_style":{"label":"全部画风","items":[["3D漫","cate_5415"],["2D漫","cate_5416"],["表情包","cate_5417"]]}},"ai_series":{"genre":{"label":"全部体裁","items":[["真人剧","short_play"],["漫剧","comic_series"],["AI剧","ai_series"]]},"category_dim_theme":{"label":"全部主题","items":[["剧情","cate_316"],["奇幻","cate_6"],["玄幻","cate_7"],["末世","cate_68"],["脑洞","cate_755"],["豪门","cate_936"],["科幻","cate_1092"],["冒险","cate_1182"]]},"category_dim_role":{"label":"全部设定","items":[["逆袭","cate_739"],["反转","cate_756"],["穿越","cate_37"],["重生","cate_36"],["总裁","cate_29"],["系统","cate_19"],["娱乐圈","cate_43"],["异能","cate_598"]]},"category_dim_epoch":{"label":"全部背景","items":[["乡村","cate_11"],["年代","cate_79"],["校园","cate_4"],["民国","cate_390"],["都市","cate_1"],["职场","cate_127"],["架空","cate_452"],["异界","cate_599"],["古代","cate_758"]]},"sort":{"label":"全部推荐","items":[["最新上架","online_time"],["最高热度","hot_score"],["最高收藏","hot_collect"]]},"gender":{"label":"全部受众","items":[["男频","1"],["女频","0"]]},"online_time":{"label":"全部时间","items":[["7天内上新","days_7"],["14天内上新","days_14"],["30天内上新","days_30"],["90天内上新","days_90"]]}}},
+  feed:{"short_play":[["离婚后他才知道资方只认我",40,null,"8.4",null,null,"红果首发","#181018",976],["我有一辆寻宝三轮车",92,null,"8.4",null,null,"红果首发","#301810",1044],["鱼缸里到底有什么",78,null,"8.6",null,null,"红果首发","#101820",988],["精神小妹一出手，自闭陆总会说话了",40,null,"8.6",null,null,"红果首发","#202028",1039],["心动第七年",41,null,"8.4",null,null,"红果首发","#382018",984],["婆婆的手机",42,null,"8.4",null,null,"红果首发","#603808",1010],["与海鸥同行后大海成了我家鱼塘",71,null,"8.6",null,null,"红果首发","#382018",1017],["茶馆风云",41,null,"8.6",null,null,"新剧","#302018",1002],["千金止损",40,null,"8.5",null,null,"红果首发","#282018",1026],["我的饭搭子是状元",39,null,"8.4",null,null,"新剧","#581810",1005],["龙城岁月第二季",79,null,"8.5",null,null,"红果首发","#202020",1036],["后妈难当，真心终抵万难",45,null,"8.6",null,null,"红果首发","#281810",1020]],"comic_series":[["从黑龙开始，吞噬诸天第二季",70,null,"8.6",null,null,"新剧","#181010",1018],["南星照寒林：破院发家",65,null,"8.5",null,null,"新剧","#302018",958],["世子爷装疯，满朝皆惊",206,null,"8.5",null,null,"红果首发","#301008",1001],["庶女下乡：嫁个汉子奔小康",243,null,"8.5",null,null,"新剧","#402818",951],["清颜医妃",133,null,"8.5",null,null,"红果首发","#301810",966],["她关上门，我重启人生",57,null,"8.6",null,null,"新剧","#282018",1014],["竹篾生金姐带全村做大做强",94,null,"8.5",null,null,"红果首发","#383018",962],["职场西游记",85,null,"8.5",null,null,"新剧","#d09048",968],["阿妹的野生阿强哥",75,null,"8.4",null,null,"新剧","#282020",972],["天降萌娃：真千金的打脸日常",82,null,"8.4",null,null,"新剧","#e8c8c8",1036],["深渊猎人",164,null,"8.4",null,null,"新剧","#082038",1049],["愚相之下，一场大婚倾权谋",85,null,"8.5",null,null,"红果首发","#401818",956]],"ai_series":[["五百块住在我家,还真把自己当房东",66,null,"8.4",null,null,"新剧","#201820",1002],["十五万账单局中局",22,null,"8.6",null,null,"新剧","#381808",987],["婚后慢熟第四季",92,null,"8.5",null,null,"新剧","#201818",1019],["赘婿不装了：庆功宴我亮出百亿底牌",40,null,"8.4",null,null,"新剧","#281808",961],["带儿回家讨回公道",103,null,"8.4",null,null,"新剧","#381810",959],["开我二百五月薪，十八年老汤你们自己熬",43,null,"8.4",null,null,"新剧","#281810",959],["车座塞满舞伴的菜，我果断离婚清算家产",49,null,"8.4",null,null,"新剧","#201010",1035],["岁月向暖，终遇良人",50,null,"8.5",null,null,"新剧","#c89880",1032],["十张空卡，让我彻底清醒",45,null,"8.5",null,null,"新剧","#281010",951],["月子里被迫离开",74,null,"8.6",null,null,"新剧","#181810",1014],["渊微赋",40,null,"8.5",null,null,"新剧","#301008",979],["河底捞福，苏家小团团",64,null,"8.4",null,null,"新剧","#382018",1003]]},
+  rankTracks:[["全部","all",[["推荐榜","ranklist_hot_sc"],["热播榜","ranklist_hot_play_sc"],["臻果榜","ranklist_prestige"],["预约榜","ranklist_subscribe"],["新剧榜","ranklist_new_rank_sc"],["热搜榜","ranklist_hot_search_sc"],["追更榜","ranklist_chase_update"],["必看榜","ranklist_must_watch"],["收藏榜","ranklist_followed"]]],["漫剧","comic_series_rank",[["推荐榜","comic_series_hot_rank"],["热播榜","comic_series_hot_play"],["新剧榜","comic_series_new_rank"],["热搜榜","comic_series_hot_search"]]],["真人剧","human",[["推荐榜","human_hot_sc"],["热播榜","human_hot_play"],["新剧榜","human_new_rank"],["热搜榜","human_hot_search"],["必看榜","human_must_watch"],["收藏榜","human_followed"]]],["AI剧","ai_playlet",[["推荐榜","ai_playlet_hot_sc"],["热播榜","ai_playlet_hot_play"],["新剧榜","ai_playlet_new_rank"],["热搜榜","ai_playlet_hot_search"],["必看榜","ai_playlet_must_watch"],["收藏榜","ai_playlet_followed"]]],["演员","ranklist_celebrity",[]]],
+  rankBoards:{"recommend":[["糯糯下山，师兄们都慌了",63,"萌宝·全63集","8.2","997万推荐","4768万热度","爆剧","#282828",11770116],["万妖图录传第一季",81,"玄幻·全81集","8.2","986万推荐","4628万热度",null,"#282838",5754391],["搞笑疯人院：满级病友竟是大佬",82,"恋爱·全82集","8.2","974万推荐","4332万热度",null,"#381818",4175087],["末日漂流：从小木筏开始无限升级",104,"末世·全104集","8.2","966万推荐","4298万热度",null,"#282830",4393953],["全球死考：刚下刑场你让我去考试第一季",154,"脑洞·全154集","8.2","956万推荐","4413万热度",null,"#181818",4983416],["春潮夜渡",80,"恋爱·全80集","8.2","951万推荐","4344万热度",null,"#301010",3108402],["一村人养一个神第一季",80,"脑洞·全80集","8.2","936万推荐","4529万热度",null,"#202028",4019208],["谁说没灵根不能修仙的？之无灵证道",78,"玄幻·全78集","8.3","928万推荐","4735万热度",null,"#302018",5199596],["鬼医传人，下山赴婚约第1季",104,"玄幻·全104集","8.2","920万推荐","4688万热度",null,"#181820",1822621],["听说我死后成了反派白月光第一季",202,"恋爱·全202集","8.2","914万推荐","4597万热度",null,"#302020",5085101]],"hot":[["和离后我带女儿横扫魔域",1000,"玄幻·全1000集","8.2","9388万热度","422.8万收藏",null,"#481810",46297587],["学法律的玄学大师，很常见吗第二季",236,"脑洞·全236集","8.5","6190万热度","64.7万收藏","新剧","#380000",2689831],["遇棠方知涉：被偏执大佬黏上了3",99,"恋爱·全99集","8.4","6182万热度","38万收藏","新剧","#302018",1035],["烛九阴第八季",149,"玄幻·全149集","8.4","6038万热度","18.7万收藏","新剧","#202028",984],["我海洛薇兹，在韩国贵族学院假扮千金第二季",250,"脑洞·全250集","8.6","6019万热度","38.8万收藏","新剧","#281010",1005],["边军破刀：一路砍到裂土封王",539,"剧情·全539集","8.3","5973万热度","157.9万收藏",null,"#281810",31544557],["后妈只想苟，老公非要凑第二季",200,"恋爱·全200集","8.1","5850万热度","83.9万收藏",null,"#a06850",3887892],["反派拿捏！第三季",399,"恋爱·全399集","8.2","5828万热度","85.4万收藏",null,"#281020",4907711],["谁说纨绔不能当状元！第六季",154,"剧情·全154集","8.6","5820万热度","35.3万收藏","新剧","#281008",1420265],["修仙归来，我的未婚妻藏不住了",332,"玄幻·全332集","8.3","5807万热度","70.3万收藏",null,"#302028",17653452]],"new":[["学法律的玄学大师，很常见吗第二季",236,"脑洞·全236集","8.5","6190万热度","64.7万收藏","新剧","#380000",2689831],["遇棠方知涉：被偏执大佬黏上了3",99,"恋爱·全99集","8.4","6182万热度","38万收藏","新剧","#302018",1035],["烛九阴第八季",149,"玄幻·全149集","8.4","6038万热度","18.7万收藏","新剧","#202028",984],["我海洛薇兹，在韩国贵族学院假扮千金第二季",250,"脑洞·全250集","8.6","6019万热度","38.8万收藏","新剧","#281010",1005],["谁说纨绔不能当状元！第六季",154,"剧情·全154集","8.6","5820万热度","35.2万收藏","新剧","#281008",1420265],["乡下来的掌上明珠第四季",158,"萌宝·全158集","8.6","5462万热度","21.7万收藏","新剧","#382828",1138747],["父皇别慌，福星多多来啦第八季",176,"萌宝·全176集","8.6","5380万热度","8.7万收藏","新剧","#502018",1030],["我与四大尸王成了兄弟之末世躺赢指南第二季",186,"末世·全186集","8.3","5311万热度","24万收藏",null,"#382820",1876175],["拳十三之拳动乾坤第二季",181,"玄幻·全181集","8.5","5295万热度","11.3万收藏","新剧","#300808",998],["全员大佬：非正常捉妖师第二季",119,"玄幻·全119集","8.4","5279万热度","10.5万收藏","新剧","#282020",982]]},
+  rankMeta:{"recommend":["comic_series_hot_rank","",["comic_series_rank","comic_series_hot_rank"]],"hot":["comic_series_hot_play","1793325600",["comic_series_rank","comic_series_hot_play"]],"new":["comic_series_new_rank","1793325600",["comic_series_rank","comic_series_new_rank"]]},
+};
+
+const $ = (s, r=document) => r.querySelector(s);
+const $$ = (s, r=document) => Array.from(r.querySelectorAll(s));
+const scroll = $("#scroll");
+const toastEl = $("#toast");
+let toastTimer = null;
+function toast(msg){
+  toastEl.textContent = msg;
+  toastEl.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(()=>toastEl.classList.remove("show"), 1600);
+}
+
+/* ---------- 主题模式：localStorage['hg-theme'] > 系统偏好 > 默认深色 ---------- */
+const PHONE = $("#phone"), THEME_BTN = $("#themeBtn"), MINE_THEME = $("#mineThemeBtn");
+let theme = 'dark';
+function readTheme(){
+  let saved = null;
+  try { saved = localStorage.getItem('hg-theme'); } catch(e) {}
+  if(saved === 'light' || saved === 'dark') return saved;
+  try {
+    if(window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) return 'light';
+  } catch(e) {}
+  return 'dark';
+}
+function writeTheme(t){ try { localStorage.setItem('hg-theme', t); } catch(e) {} }
+function applyTheme(t, silent, persist){
+  theme = t;
+  const light = t === 'light';
+  PHONE.classList.toggle('light', light);
+  THEME_BTN.classList.toggle('is-light', light);
+  THEME_BTN.title = light ? '当前浅色 · 点击切深色' : '当前深色 · 点击切浅色';
+  if(MINE_THEME){
+    MINE_THEME.classList.toggle('is-light', light);
+    const label = MINE_THEME.querySelector('.theme-label');
+    if(label) label.textContent = light ? '浅色模式 · 点击切深色' : '深色模式 · 点击切浅色';
+  }
+  if(persist) writeTheme(t);
+  if(!silent) toast(light ? '已切换到浅色主题' : '已切换到深色主题');
+}
+function toggleTheme(){ applyTheme(theme === 'light' ? 'dark' : 'light', false, true); }
+THEME_BTN.addEventListener('click', toggleTheme);
+if(MINE_THEME){
+  MINE_THEME.addEventListener('click', toggleTheme);
+  MINE_THEME.addEventListener('keydown', e=>{
+    if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); toggleTheme(); }
+  });
+}
+applyTheme(readTheme(), true, false); // 初始化不写回：仅在无存储时采用系统偏好
+
+/* selection_type 真值来源：docs/evidence/ranking-fields/README.md §2 —— 主题行/赛道行=3（单选），设定/背景等多选。
+   上游真实字段里的 selection_type 由 app 侧白名单兜底，这里按真值常量读取，不硬编码「全部单选」。 */
+const SEL_TYPE = {genre:'single',category_dim_theme:'single',sort:'single',gender:'single',online_time:'single',creation_status:'single',category_dim_art_style:'single',category_dim_role:'multi',category_dim_epoch:'multi'};
+const selTypeOf = k => SEL_TYPE[k] || 'multi';
+const BOARD_KEY = {'推荐榜':'recommend','热播榜':'hot','新剧榜':'new'};
+/* G14 徽标真值三词：爆剧/新剧/红果首发（《世子爷装疯，满朝皆惊》206集/8.5 实为红果首发）；
+   臻果/预约/必看/热搜是榜单 id/榜名，不是徽标 */
+const BADGE_OK = b => (b==='爆剧'||b==='新剧'||b==='红果首发') ? b : '';
+const GN = {short_play:'真人剧',comic_series:'漫剧',ai_series:'AI剧'};
+const DIM_LABEL = {genre:'内容类型',category_dim_theme:'题材',category_dim_role:'设定',category_dim_epoch:'背景',gender:'受众',online_time:'时间',creation_status:'状态',category_dim_art_style:'画风',sort:'排序'};
+const CARD_INDEX = {};
+function putCard(d){ const k='c'+(Object.keys(CARD_INDEX).length+1); d._k=k; CARD_INDEX[k]=d; return d; }
+
+const S = {genre:'short_play', theme:null, sort:'hot_score', sel:{}, track:'all', board:'ranklist_hot_sc', vocabMissing:false, sample:'live'};
+const followed = new Set();
+
+/* rank_version：整分钟 epoch 秒，空串不显示；按 UTC 真值分钟写 HH:MM，不写任何无数据支撑的更新承诺 */
+function hhmm(v){
+  if(!v) return '';
+  const d = new Date(Number(v)*1000);
+  return String(d.getUTCHours()).padStart(2,'0')+':'+String(d.getUTCMinutes()).padStart(2,'0');
+}
+function dim(g,k){ return (API.dims[g]||{})[k] || {label:'',items:[]}; }
+/* 卡面真值字段：[标题,集数,副标题,评分,rec_text_item,次行(收藏),徽标,主色,play_cnt]
+   play_cnt 绝不展示（与 rec_text_item 差四个数量级，D07） */
+function cardOf(c){
+  const [t,eps,sub,score,heat,heat2,badge,color] = c;
+  return {t,eps,sub:sub||'',score:score||'',heat:heat||'',collect:heat2||'',badge:BADGE_OK(badge),color:color||'#282828',rv:''};
+}
+/* §4.5 A 注②：sub_title 题材词在取样间漂移（糯糯下山 live=萌宝 / sample-2/3=玄幻）。
+   题材词不是稳定真值，展示以当次响应为准；这里只做取样态切换演示，不固化某一个词。 */
+function subOf(d){
+  if(S.sample==='s3' && d.t==='糯糯下山，师兄们都慌了') return '玄幻·全63集';
+  return d.sub || ('全 '+d.eps+' 集');
+}
+/* §4.5 D / D04：赛道条数、存在性、顺序都会漂移。两个取样态都从 API.rankTracks 派生，
+   页面不写死任何条数或顺序（含总数与逐赛道块数）；演员 2 块榜名/id 来自 README §3（剧星榜/星光榜）。 */
+const SAMPLE3_ACTOR_BOARDS = [['剧星榜','ranklist_series_actor'],['星光榜','ranklist_actor_fans']];
+const SAMPLE3_ORDER = ['all','human','comic_series_rank','ai_playlet','ranklist_celebrity'];
+function activeTracks(){
+  if(S.sample!=='s3') return API.rankTracks;
+  return SAMPLE3_ORDER.map(id=>{
+    const t=API.rankTracks.find(x=>x[1]===id);
+    if(!t) return null;
+    let boards=t[2].filter(([n,bid])=>bid!=='ranklist_prestige'); // sample-3 全部赛道缺臻果榜
+    if(id==='ranklist_celebrity' && !boards.length) boards=SAMPLE3_ACTOR_BOARDS;
+    return [t[0],t[1],boards];
+  }).filter(Boolean);
+}
+
+/* ---------- 题材 sticky 带（词表缺行时整行消失，但列表照常出内容） ---------- */
+function renderThemes(){
+  const wrap=$("#bandWrap"), row=$("#themeRow"), miss=$("#bandMiss");
+  wrap.classList.toggle("vocab-miss", S.vocabMissing);
+  if(S.vocabMissing){
+    miss.hidden=false;
+    miss.innerHTML='<button class="chip miss-chip" id="retryVocab">主题词表这次没回 · 回落上次 · 重试</button>';
+    $("#miniSel").textContent="回落上次";
+    return;
+  }
+  miss.hidden=true; miss.innerHTML='';
+  const items = dim(S.genre,'category_dim_theme').items;
+  row.innerHTML = [['全部','']].concat(items).map(([n,id],i)=>
+    `<button class="chip${(i===0 && !S.theme)||(S.theme && S.theme===id)?' sel':''}" data-theme="${id}">${n}</button>`).join("");
+  const cur = items.find(x=>x[1]===S.theme);
+  $("#miniSel").textContent = cur ? cur[0] : "全部";
+}
+
+/* ---------- 发现首页：类型 + 排序出内容（无编造计数） ---------- */
+function feedList(){ return API.feed[S.genre]||[]; }
+function posterHTML(d, extraNum){
+  return `<div class="poster" style="background:linear-gradient(155deg,${d.color},#0d0e12 78%)">
+    ${extraNum ? `<span class="num">${extraNum}</span>` : ""}
+    ${d.badge ? `<span class="corner${d.badge==='新剧'?' ghost':''}">${d.badge}</span>` : ""}
+    <div class="art"><b>${d.t.slice(0,4)}</b></div>
+    <div class="pcopy"><strong>${d.t}</strong><em>${subOf(d)}${d.score?` · ${d.score} 分`:''}</em></div>
+  </div>`;
+}
+function cardHTML(d){
+  const done = followed.has(d.t);
+  return `<article class="card" data-ck="${d._k}">
+    ${posterHTML(d)}
+    <div class="card-meta"><h4>${d.t}</h4>
+      <div class="row"><small>全 ${d.eps} 集</small>${d.score?`<span class="heat">${d.score} 分</span>`:''}
+        <button class="follow${done?" done":""}" data-follow="${d.t}">${done?"已追更":"+ 追更"}</button>
+      </div>
+    </div>
+  </article>`;
+}
+function renderGrid(){
+  const list = feedList();
+  $("#grid").innerHTML = list.map(c=>cardHTML(putCard(cardOf(c)))).join("");
+  $("#relGrid").innerHTML = list.slice(1,5).map(c=>cardHTML(putCard(cardOf(c)))).join("");
+  $("#feedTitle").textContent = "为你推荐 · "+GN[S.genre];
+  $("#resultCount").textContent = "按类型 + 排序浏览";
+}
+
+/* ---------- 更多筛选：按类型动态生成，缺维不画空壳 ---------- */
+function dimRow(k){
+  const d=dim(S.genre,k);
+  if(!d.items.length) return '';
+  const multi = selTypeOf(k)==='multi';
+  const chosen = S.sel[k]||[];
+  const chips = [`<button class="chip${chosen.length?'':' sel'}" data-dim="${k}" data-id="">不限</button>`]
+    .concat(d.items.map(([n,id])=>`<button class="chip${chosen.indexOf(id)>=0?' sel':''}" data-dim="${k}" data-id="${id}">${n}</button>`)).join("");
+  return `<div class="fp-group"><label>${d.label} · ${DIM_LABEL[k]||k}（${d.items.length} 项）<span class="dim-tag">${multi?('多选'+(chosen.length?' · 已选 '+chosen.length:'')):'单选'}</span></label>
+    <div class="fp-chips" data-dim="${k}">${chips}</div></div>`;
+}
+function renderFilterPanel(){
+  let html = '';
+  html += dimRow('genre');                    // 内容类型：由上游词表现算，仅真人剧/漫剧/AI剧三类
+  html += dimRow('category_dim_theme');       // 题材：按类型 29/8/8 横滑
+  ['category_dim_role','category_dim_epoch','gender','online_time','creation_status','category_dim_art_style']
+    .forEach(k=>{ if(dim(S.genre,k).items.length) html+=dimRow(k); });
+  html += dimRow('sort');                     // 排序三档真值
+  const absent = (S.genre==='short_play'||S.genre==='ai_series') ? '画风、状态' : '';
+  html += `<p class="fp-note">接口已发布、app 未接：设定/背景/受众/时间的键已发出但恒送空数组；画风/状态键 app 未发。${absent?'本类型词表没有：'+absent+'（不画空壳小节）。':''}</p>`;
+  $("#fpBody").innerHTML = html;
+}
+function syncFp(k, chip){
+  const row=chip.closest(".fp-chips");
+  if(selTypeOf(k)==='multi'){
+    if(!chip.dataset.id){ Array.from(row.children).forEach(c=>c.classList.remove('sel')); chip.classList.add('sel'); }
+    else { row.children[0].classList.remove('sel'); chip.classList.toggle('sel');
+      if(!Array.from(row.children).some(c=>c.classList.contains('sel'))) row.children[0].classList.add('sel'); }
+  } else {
+    Array.from(row.children).forEach(c=>c.classList.remove('sel')); chip.classList.add('sel');
+  }
+}
+function setGenre(g, chEl){
+  if(!API.dims[g]) return;
+  S.genre=g; S.theme=null; S.sel={};
+  const first = chEl || $$("#channels .channel").find(c=>c.dataset.genre===g);
+  $$("#channels .channel").forEach(c=>c.classList.toggle('active', c===first));
+  renderThemes(); renderFilterPanel(); renderGrid();
+  toast("已切换类型："+GN[g]);
+}
+
+/* ---------- 榜单：赛道 × 榜块，条数现读现画 ---------- */
+function currentTrack(){ const ts=activeTracks(); return ts.find(t=>t[1]===S.track) || ts[0]; }
+function renderRankNav(){
+  const tracks=activeTracks();
+  $("#trackRow").innerHTML = tracks.map(t=>
+    `<button class="chip${t[1]===S.track?' sel':''}" data-track="${t[1]}">${t[0]}<span class="cnt">${t[2].length}</span></button>`).join("");
+  const tr=currentTrack();
+  $("#rankTabs").innerHTML = tr[2].map(([n,id])=>
+    `<button class="chip${id===S.board?' sel':''}" data-board="${id}">${n}</button>`).join("");
+  const total=tracks.reduce((a,t)=>a+t[2].length,0);
+  let note=`<div>本次取样（${S.sample==='live'?'live-sample':'sample-3'}）：${tracks.map(t=>t[0]+' '+t[2].length+' 块').join(' / ')}，合计 ${total} 块；顺序 ${tracks.map(t=>t[0]).join(' → ')}。条数与顺序一律从 cell_selector 现读，真值区间 全部 8–9 / 漫剧 4 / 真人剧 6 / AI剧 6 / 演员 0–2（不写死）。</div>`;
+  if(tr[1]==='ranklist_celebrity'){
+    note+=`<div>演员榜 · 本轮不接：${tr[2].length?('本次 '+tr[2].length+' 块（剧星榜/星光榜），条目是演员不是剧，接口已发布、app 未接；不用剧卡渲染演员'):'本次未返回子榜（0 块）→ 不画空 tab；条目非剧，本轮不接'}</div>`;
+  }
+  $("#rankNote").innerHTML=note;
+}
+function renderRank(){
+  renderRankNav();
+  const tr=currentTrack();
+  const boardInfo=tr[2].find(([n,id])=>id===S.board);
+  const key=boardInfo ? BOARD_KEY[boardInfo[0]] : null;
+  if(!key){
+    $("#top3").innerHTML='';
+    const msg = tr[1]==='ranklist_celebrity'
+      ? '演员榜 · 条目是演员不是剧，本轮不接（接口已发布、app 未接）'
+      : `「${boardInfo?boardInfo[0]:''}」上游已发布，但本轮未取样 / app 未接`;
+    $("#rankList").innerHTML=`<div class="rank-note">${msg} —— 不画编造榜单卡。</div>`;
+    return;
+  }
+  const list=API.rankBoards[key]||[];
+  const meta=API.rankMeta[key]||['','',[]];
+  $("#top3").innerHTML=list.slice(0,3).map((c,i)=>{
+    const d=cardOf(c); d.rv=meta[1];
+    return `<div class="card" data-ck="${putCard(d)}">${posterHTML(d,i+1)}</div>`;
+  }).join("");
+  $("#rankList").innerHTML=list.map((c,i)=>{
+    const d=cardOf(c); d.rv=meta[1];
+    const rv=hhmm(meta[1]);
+    return `<div class="rank-item" data-ck="${putCard(d)}">
+      <div class="rank-index">${i+1}</div>
+      <div class="rank-thumb" style="background:linear-gradient(155deg,${d.color},#0d0e12)"><div class="art">${d.t.slice(0,2)}</div></div>
+      <div class="rank-info"><h4>${d.t}</h4><p>${subOf(d)} · ${d.heat||d.collect||''}</p>
+        ${rv?`<p class="rv">更新于 ${rv}</p>`:''}</div>
+    </div>`;
+  }).join("");
+}
+
+/* ---------- 选集：限免门禁（斜纹 + 文字，数值占位） ---------- */
+function epHTML(n){
+  const locked = n>12; // 12=限免余额占位值
+  return `<div class="ep${n===1?" cur":""}${locked?" lock":""}" data-ep="${n}"${locked?' title="限免门禁集（占位）"':''}>${locked?'锁'+n:n}</div>`;
+}
+function renderEpisodes(){
+  let html=""; for(let i=1;i<=15;i++) html+=epHTML(i);
+  $("#epGrid").innerHTML=html;
+}
+
+/* ---------- 屏幕切换 ---------- */
+function show(screen){
+  $$(".screen").forEach(s=>s.hidden = s.dataset.screen !== screen);
+  $$("#tabbar button").forEach(b=>{
+    const on = b.dataset.screen === screen;
+    b.classList.toggle("active", on);
+    if(on) b.setAttribute("aria-current","page"); else b.removeAttribute("aria-current");
+  });
+  const isRank = screen === "rank";
+  $("#searchBox").style.display = isRank ? "none" : "flex";
+  $("#topTitle").style.display = isRank ? "block" : "none";
+  $("#filterBtn").style.display = (screen === "discover") ? "grid" : "none";
+  scroll.scrollTop = 0;
+  $("#bandWrap").classList.remove("collapsed");
+}
+$$("#tabbar button").forEach(b=>b.addEventListener("click",()=>show(b.dataset.screen)));
+$("#detailBack").addEventListener("click",()=>show("discover"));
+
+/* ---------- 题材 / 频道 / 榜单 / 筛选交互 ---------- */
+$("#themeRow").addEventListener("click", e=>{
+  const chip=e.target.closest(".chip"); if(!chip) return;
+  S.theme=chip.dataset.theme||null;
+  renderThemes(); renderFilterPanel();
+  toast("已切换题材："+(chip.textContent));
+});
+$("#channels").addEventListener("click", e=>{
+  const ch=e.target.closest(".channel"); if(!ch) return;
+  setGenre(ch.dataset.genre, ch);
+  toast("已切换频道："+ch.dataset.ch);
+});
+$("#trackRow").addEventListener("click", e=>{
+  const chip=e.target.closest(".chip"); if(!chip) return;
+  S.track=chip.dataset.track;
+  const tr=currentTrack();
+  S.board=tr[2].length?tr[2][0][1]:'';
+  renderRank(); toast("已切换赛道："+tr[0]);
+});
+$("#rankTabs").addEventListener("click", e=>{
+  const chip=e.target.closest(".chip"); if(!chip) return;
+  S.board=chip.dataset.board; renderRank(); toast("已切换榜块："+chip.textContent);
+});
+$("#fpBody").addEventListener("click", e=>{
+  const chip=e.target.closest(".chip"); if(!chip) return;
+  const k=chip.dataset.dim; if(!k) return;
+  const id=chip.dataset.id||'';
+  if(k==='genre'){ setGenre(id,null); return; }
+  if(k==='category_dim_theme'){
+    S.theme=id||null; syncFp(k,chip); renderThemes(); toast("题材："+chip.textContent); return;
+  }
+  if(k==='sort'){
+    S.sort=id||'hot_score'; syncFp(k,chip); renderGrid(); toast("排序："+chip.textContent); return;
+  }
+  const arr=S.sel[k]||(S.sel[k]=[]);
+  if(!id) S.sel[k]=[];
+  else { const i=arr.indexOf(id); if(i>=0) arr.splice(i,1); else arr.push(id); }
+  renderFilterPanel();
+  toast("已选 "+DIM_LABEL[k]+"："+(S.sel[k].length?S.sel[k].length+' 项':'不限'));
+});
+
+/* ---------- 就地筛选面板 ---------- */
+function toggleFilter(force){
+  const panel=$("#filterPanel");
+  const open=force===undefined ? !panel.classList.contains("open") : force;
+  panel.classList.toggle("open", open);
+  $("#filterBtn").classList.toggle("on", open);
+  $("#moreFilter").classList.toggle("on", open);
+}
+$("#filterBtn").addEventListener("click",()=>{ show("discover"); toggleFilter(); });
+$("#moreFilter").addEventListener("click",()=>toggleFilter());
+$("#closeFilter").addEventListener("click",()=>toggleFilter(false));
+$("#doneFilter").addEventListener("click",()=>{ toggleFilter(false); toast("筛选已生效（无额外确认步骤）"); });
+$("#resetFilter").addEventListener("click",()=>{
+  S.theme=null; S.sel={}; S.sort='hot_score';
+  renderThemes(); renderFilterPanel(); renderGrid();
+  toast("已重置为各组默认值");
+});
+
+/* ---------- 数据状态：词表缺行（榜单不受影响） ---------- */
+function setVocab(miss){
+  S.vocabMissing=miss;
+  renderThemes();
+  $("#stateNormal").classList.toggle('sel',!miss);
+  $("#stateMiss").classList.toggle('sel',miss);
+  toast(miss?"词表这次没回 · 回落上次 · 榜单不受影响":"词表已恢复");
+}
+$("#stateNormal").addEventListener("click",()=>setVocab(false));
+$("#stateMiss").addEventListener("click",()=>setVocab(true));
+
+function setSample(v){
+  S.sample=v;
+  $("#sampleLive").classList.toggle('sel',v==='live');
+  $("#sampleS3").classList.toggle('sel',v==='s3');
+  const tracks=activeTracks();
+  if(!tracks.some(t=>t[1]===S.track)) S.track=tracks[0][1];
+  const tr=tracks.find(t=>t[1]===S.track);
+  S.board=tr[2].length?tr[2][0][1]:'';
+  renderRank(); renderGrid();
+  toast(v==='live'?"已切回 live-sample 赛道（演员 0 块）":"已切到 sample-3：顺序漂移、全部缺臻果、演员 2 块");
+}
+$("#sampleLive").addEventListener("click",()=>setSample('live'));
+$("#sampleS3").addEventListener("click",()=>setSample('s3'));
+
+/* ---------- 下拉收起筛选带 ---------- */
+let lastY=0;
+scroll.addEventListener("scroll", ()=>{
+  if($(".screen[data-screen='discover']").hidden) return;
+  const y=scroll.scrollTop;
+  if(y>70 && y>lastY+2) $("#bandWrap").classList.add("collapsed");
+  else if(y<lastY-2 || y<=20) $("#bandWrap").classList.remove("collapsed");
+  lastY=y;
+}, {passive:true});
+$("#bandMini").addEventListener("click", ()=>{
+  $("#bandWrap").classList.remove("collapsed");
+  scroll.scrollTo({top:0, behavior:"smooth"});
+});
+
+/* ---------- 卡片点击 → 详情 ---------- */
+document.addEventListener("click", e=>{
+  if(e.target.closest("#retryVocab")){ setVocab(false); return; }
+  const follow=e.target.closest("[data-follow]");
+  if(follow){
+    e.stopPropagation();
+    const t=follow.dataset.follow;
+    if(followed.has(t)){ followed.delete(t); follow.classList.remove("done"); follow.textContent="+ 追更"; toast("已取消追更"); }
+    else { followed.add(t); follow.classList.add("done"); follow.textContent="已追更"; toast("已加入追剧，更新将提醒你"); }
+    return;
+  }
+  const card=e.target.closest("[data-ck]");
+  if(card){ const d=CARD_INDEX[card.dataset.ck]; if(d) openDetail(d); return; }
+});
+
+function openDetail(d){
+  $("#detailTitle").textContent=d.t;
+  $("#detailBig").textContent=d.t.slice(0,4);
+  $("#detailTags").innerHTML=(d.badge?`<span class="hot">${d.badge}</span>`:'')+`<span>全 ${d.eps} 集</span>`+(d.score?`<span>${d.score} 分</span>`:'');
+  const rv=hhmm(d.rv);
+  $("#detailStats").innerHTML=
+    (d.heat?`<div>热度<b class="orange">${d.heat}</b></div>`:'')+
+    (d.collect?`<div>收藏<b>${d.collect}</b></div>`:'')+
+    (d.score?`<div>评分<b>${d.score}</b></div>`:'')+
+    (rv?`<div>更新<b>${rv}</b></div>`:'')+
+    ((!d.heat&&!d.collect&&!d.score&&!rv)?'<div>本条为剧目样本，未留榜卡热度字段</div>':'');
+  $(".detail-hero .bg").style.background=`linear-gradient(150deg,${d.color},#0d0e12)`;
+  $("#playLabel").textContent="播放第 1 集";
+  $("#feedCardTitle").textContent=d.t;
+  $("#feedSub").textContent="第 1 集 · 沉浸连播";
+  $("#feedMini").innerHTML=`<span>全 ${d.eps} 集</span><span>沉浸播放</span>${d.score?`<span>${d.score} 分</span>`:''}`;
+  $("#feedBig").textContent=d.t.slice(0,4);
+  show("detail");
+}
+
+$("#playBtn").addEventListener("click",()=>{
+  $("#playLabel").textContent="续播第 12 集";
+  toast("已进入沉浸式播放 · 断点续播生效");
+  show("feed");
+});
+$("#detailFollow").addEventListener("click",()=>{
+  const t=$("#detailTitle").textContent;
+  if(followed.has(t)){ followed.delete(t); toast("已取消追更"); }
+  else { followed.add(t); toast("追更成功，更新将在「我的」红点提示"); }
+  $("#detailFollow").innerHTML=followed.has(t)
+    ? '<svg class="ico" style="width:18px;height:18px"><use href="#i-check"></use></svg>已追更'
+    : '<svg class="ico" style="width:18px;height:18px"><use href="#i-plus"></use></svg>追更';
+});
+$("#downloadBtn").addEventListener("click",()=>toast("已加入缓存队列 · 仅 Wi-Fi 下载"));
+$("#epGrid").addEventListener("click", e=>{
+  const ep=e.target.closest(".ep"); if(!ep) return;
+  if(ep.classList.contains("lock")){ toast("门禁集：限免余额不足（占位），本项目不引导付费"); return; }
+  $$("#epGrid .ep").forEach(x=>x.classList.remove("cur"));
+  ep.classList.add("cur");
+  $("#playLabel").textContent="播放第 "+ep.dataset.ep+" 集";
+  toast("已选第 "+ep.dataset.ep+" 集");
+});
+$$(".ep-tabs .chip").forEach((c,i)=>c.addEventListener("click",()=>{
+  $$(".ep-tabs .chip").forEach(x=>x.classList.remove("sel")); c.classList.add("sel");
+  const ranges=[[1,15],[16,30],[31,45],[46,66]];
+  const [a,b]=ranges[i]; let html="";
+  for(let n=a;n<=b;n++) html+=epHTML(n);
+  $("#epGrid").innerHTML=html;
+  toast("已展开 "+a+"–"+b+" 集");
+}));
+
+/* ---------- 沉浸 feed ---------- */
+let feedIndex=0;
+function feedMove(step){
+  const list=feedList(); if(!list.length) return;
+  feedIndex=(feedIndex+step+list.length)%list.length;
+  const d=cardOf(list[feedIndex]);
+  $("#feedCardTitle").textContent=d.t;
+  $("#feedBig").textContent=d.t.slice(0,4);
+  $("#feedSub").textContent="第 "+(5+feedIndex)+" 集 · 沉浸连播";
+  $("#feedMini").innerHTML=`<span>全 ${d.eps} 集</span><span>${d.score?d.score+' 分':'沉浸播放'}</span>`;
+  $("#feedStage").style.background=`linear-gradient(160deg,${d.color},#0d0e12)`;
+  toast("已切到第 "+(5+feedIndex)+" 集");
+}
+$("#feedUp").addEventListener("click",()=>feedMove(-1));
+$("#feedDown").addEventListener("click",()=>feedMove(1));
+$("#feedLike").addEventListener("click",()=>$("#feedLike").classList.toggle("on"));
+$("#feedFollow").addEventListener("click",()=>{ $("#feedFollow").classList.toggle("on"); toast("追更状态已同步到详情与「我的」"); });
+let touchY=null;
+$("#feed").addEventListener("touchstart", e=>{ touchY=e.touches[0].clientY; }, {passive:true});
+$("#feed").addEventListener("touchend", e=>{
+  if(touchY===null) return;
+  const dy=e.changedTouches[0].clientY-touchY;
+  if(Math.abs(dy)>45) feedMove(dy<0?1:-1);
+  touchY=null;
+}, {passive:true});
+
+/* ---------- 右侧快捷跳转 ---------- */
+$$("[data-jump]").forEach(b=>b.addEventListener("click",()=>{
+  const j=b.dataset.jump;
+  if(j==="filter"){ show("discover"); toggleFilter(true); }
+  else show(j);
+}));
+
+renderGrid(); renderThemes(); renderFilterPanel(); renderRank(); renderEpisodes();
+$("#feedStage").style.background=`linear-gradient(160deg,${cardOf(feedList()[0]).color},#0d0e12)`;
+show("discover");
+})();
+</script>
+</body>
+</html>
