@@ -107,13 +107,6 @@ class _TvRankingPageState extends State<TvRankingPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Padding(
-          padding: EdgeInsets.fromLTRB(20, 8, 20, 0),
-          child: Text(
-            '赛道 · 方向键只移动焦点，按确认键切换赛道',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
-          ),
-        ),
         if (tracks.isEmpty)
           TvFocusable(
             label: '赛道加载中，按确认键重试',
@@ -198,13 +191,6 @@ class _TvRankingPageState extends State<TvRankingPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Padding(
-          padding: EdgeInsets.fromLTRB(20, 0, 20, 0),
-          child: Text(
-            '榜单 · 焦点即筛选（只换内容，不换赛道）',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
-          ),
-        ),
         if (boards.isEmpty)
           TvFocusable(
             label: '这一赛道这次没有返回子榜，按确认键重试',
@@ -404,36 +390,8 @@ class _TvRankingPageState extends State<TvRankingPage> {
               style: TextStyle(fontSize: 20, color: scheme.primary),
             ),
           ),
-        // rec_arrow_type 实测四次全 0，语义未证实：只留虚线占位，不造箭头。
-        Padding(
-          padding: const EdgeInsets.only(top: 4),
-          child: Tooltip(
-            message: '趋势：上游有这一位（rec_arrow_type），四次取样全为 0，语义未证实',
-            child: Row(
-              key: const ValueKey('tv-rank-trend-unknown'),
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (var i = 0; i < 3; i++)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 3),
-                    child: Container(
-                      width: 6,
-                      height: 2,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                const SizedBox(width: 4),
-                Text(
-                  '趋势',
-                  style: TextStyle(
-                    fontSize: 20,
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
+        // rec_arrow_type 四次取样全 0、语义未证实。焦点放大 1.05 后，这一行
+        // 会把剧名/热度挤出卡片视口；它又不携带信息，整行移除。
       ],
     );
   }

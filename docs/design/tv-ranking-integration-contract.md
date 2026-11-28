@@ -40,7 +40,8 @@ class TvRankingPage extends StatefulWidget {
 - **controller**：`late final RankingController ranking = RankingController(catalog: runtime.catalog)`；`initState` 里 `ranking.addListener(...)` + `active.addListener(...)`，`dispose` 全部移除并 dispose。进入激活态时 `unawaited(ranking.open())`。复用 `packages/app/lib/ranking/ranking_controller.dart`，不重写状态层。
 - **赛道行**：`selected == true` 的一枚用确认键切换 → 用 `TvFocusable(label, selected, onActivate: () => ranking.selectTrack(id))`，**不能用 `TvChoiceRail` 的焦点即筛选**；焦点经过时读出窗明说「按确认键切换赛道」。赛道全部常驻，不折叠。
 - **榜块行**：焦点即筛选（只换 feed，不重置赛道）→ 用 `TvChoiceRail(choices: ranking.boards, selected: ranking.board ?? 默认, onSelected: ranking.selectBoard)`。无 board 名的赛道不画空行。
-- **位次列表**：`TvGrid(maxExtent: 190, aspectRatio: .68, ids: ranking.entries 的 id, label: 标题, activate: 打开 TV 详情, onNearEnd: 预取, hasMore: false)`。位次 = `cell_data` 下标（金银铜 1/2/3）；**一行一个焦点目标**，行内不放二级链接；热度只显示一个（取 `rec_text_item`，不显示 `play_cnt`）；趋势保持虚线占位（`rec_arrow_type` 实测全 0）；无「加载更多」按钮。
+- **位次列表**：`TvGrid(maxExtent: 190, aspectRatio: .68, ids: ranking.entries 的 id, label: 标题, activate: 打开 TV 详情, onNearEnd: 预取, hasMore: false)`。位次 = `cell_data` 下标（金银铜 1/2/3）；**一行一个焦点目标**，行内不放二级链接；热度只显示一个（取 `rec_text_item`，不显示 `play_cnt`）；**不画趋势占位**（`rec_arrow_type` 实测全 0、语义未证实，且焦点放大 1.05 时会把卡片底部挤出视口）；无「加载更多」按钮。
+- **提示文案**：筛选项上方不显示「赛道 · 方向键…」「榜单 · 焦点即筛选…」两行静态提示，把高度让给位次网格；操作规则仍保留在 `TvFocusable.label` 的读出窗里。
 - **标题**：`赛道 · 榜名`，榜名取上游 `show_name` 原文（已自带「榜」：推荐榜/热搜榜/热播榜…），**不得再拼一次「榜」**；只有赛道名时补「榜」，两者皆无写「榜单」。用 `ValueKey('tv-rank-heading')` 锚定回归测试。
 - **状态**：加载骨架 / 错误重试 / 空结果都用 `TvFocusable` 让遥控器可达；错误重试走 `ranking.retry()`。
 - **激活态**：`TickerMode(enabled: active.value == routeId)` 包裹；非激活时不申请焦点、不预取。

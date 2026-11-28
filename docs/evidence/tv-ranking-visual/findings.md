@@ -31,3 +31,12 @@
 
 - 错误态 / 空榜态 / 加载态的遥控器可达性由 `packages/app/test/tv_ranking_test.dart` 覆盖，本轮未人为断网制造视觉证据。
 - 触控族榜单页 `packages/app/lib/ranking/ranking_page.dart` 有同样的双「榜」拼接，但 TV 接入契约明确不改触控页，本轮未处理。
+
+## 追加：移除提示文案与焦点截断修复（同日）
+
+- 改动：移除筛选项上方两行静态提示（「赛道 · 方向键只移动焦点…」「榜单 · 焦点即筛选…」）；移除位次卡片里 `rec_arrow_type` 的虚线趋势占位（四次取样全 0、语义未证实，焦点放大 1.05 时把底部文案挤出视口）。操作规则仍保留在 `TvFocusable.label` 的读出窗。
+- `emulator/13-hints-removed-initial.png`：赛道行与榜块行直接起排，无提示文字，网格首屏多出一排可见空间。
+- `emulator/14-focus-no-truncation.png`：焦点在「热播榜」，标题「漫剧 · 热播榜」；位次行完整。
+- `emulator/15-rank-focus-no-truncation.png`：焦点在第 1 张卡片，名次徽标、两行剧名、热度「7516万热度」全部在描边内可读，焦点描边与光晕完整，无「趋势」文案。
+- 门禁：app analyze / tv analyze 无问题；app 643 pass、tv 55 pass；CI 契约 12/12。
+- 说明：剧名仍按 `maxLines: 2` 省略，属于长标题的正常省略，不是焦点放大导致的截断。

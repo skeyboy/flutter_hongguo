@@ -241,7 +241,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('位次列表一行一焦点、无加载更多、只一个热度、趋势是虚线占位', (tester) async {
+    testWidgets('位次列表一行一焦点、无加载更多、只一个热度、无趋势占位', (tester) async {
       await _useTvView(tester);
       final catalog = _BoardCatalog();
       await _mount(tester, catalog, ValueNotifier(_route));
@@ -261,15 +261,16 @@ void main() {
       expect(find.text('6182万热度'), findsOneWidget);
       expect(find.text('6038万热度'), findsOneWidget);
       expect(find.textContaining('万次播放'), findsNothing);
-      // rec_arrow_type 四次全 0 → 每卡一个虚线占位，不画假箭头。
-      expect(
-        find.byKey(const ValueKey('tv-rank-trend-unknown')),
-        findsNWidgets(2),
-      );
+      // 无语义的趋势占位会让焦点放大后的卡片底部被裁，整行移除。
+      expect(find.byKey(const ValueKey('tv-rank-trend-unknown')), findsNothing);
+      expect(find.text('趋势'), findsNothing);
       expect(find.textContaining('↑'), findsNothing);
       expect(find.textContaining('↓'), findsNothing);
       expect(find.byIcon(Icons.trending_up), findsNothing);
       expect(find.byIcon(Icons.trending_down), findsNothing);
+      // 筛选项上方的操作提示移除，把高度让给位次网格。
+      expect(find.textContaining('方向键只移动焦点'), findsNothing);
+      expect(find.textContaining('焦点即筛选'), findsNothing);
       expect(tester.takeException(), isNull);
     });
 
