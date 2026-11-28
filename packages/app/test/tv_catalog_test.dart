@@ -143,7 +143,7 @@ void main() {
     },
   );
 
-  testWidgets('sidebar keeps five destinations and nav-0 is the first focus', (
+  testWidgets('sidebar keeps six destinations and nav-0 is the first focus', (
     t,
   ) async {
     await t.binding.setSurfaceSize(const Size(1280, 720));
@@ -151,7 +151,8 @@ void main() {
     await t.pumpWidget(_tvApp(TvRuntime()));
     await t.pumpAndSettle();
     expect(FocusManager.instance.primaryFocus?.debugLabel, 'nav-0');
-    final labels = ['短剧', '漫剧', 'AI 短剧', '本地缓存', '我的'];
+    // 榜单已作为第 4 个目的地并入（index 3），主题入口不占导航索引。
+    final labels = ['短剧', '漫剧', 'AI 短剧', '榜单', '本地缓存', '我的'];
     for (var i = 0; i < labels.length; i++) {
       final label = labels[i], nav = 'nav-$i';
       expect(
@@ -252,7 +253,7 @@ void main() {
 
       await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
       await t.pumpAndSettle();
-      // 题材 chip 向上即回到 Hero，不新增第 6 个导航目的地。
+      // 题材 chip 向上即回到 Hero，Hero 不占导航目的地索引。
       await t.sendKeyEvent(LogicalKeyboardKey.arrowUp);
       await t.pumpAndSettle();
       expect(
@@ -290,8 +291,8 @@ void main() {
     expect(find.byKey(const ValueKey('tv-theme-toggle')), findsOneWidget);
     expect(find.text('切换主题'), findsOneWidget);
 
-    // 直接请求入口自身的焦点节点：它 D-pad 可达（nav-4 向下即到此），
-    // 此处只断言节点存在且可聚焦，避免依赖侧栏滚动把 nav-4 带进视口。
+    // 直接请求入口自身的焦点节点：它 D-pad 可达（末项 nav-5 向下即到此），
+    // 此处只断言节点存在且可聚焦，避免依赖侧栏滚动把末项带进视口。
     final toggle = t.widget<TvFocusable>(
       find.byKey(const ValueKey('tv-theme-toggle')),
     );
