@@ -1,0 +1,27 @@
+[
+  {
+    "step": "01-home",
+    "action": "loaded",
+    "assert_visible": true
+  },
+  {
+    "step": "02-ranking",
+    "action": "OK",
+    "assert_visible": false
+  },
+  {
+    "step": "03-data-state",
+    "action": "OK",
+    "assert_visible": false
+  },
+  {
+    "dom": {
+      "title": "红果剧场 · TV 改版原型（10 英尺 / 1920×1080）",
+      "bodyLen": 1132,
+      "hasNuoNuo": true,
+      "hasHeLi": false,
+      "badFabrication": [],
+      "scriptCount": 1
+    }
+  }
+]

@@ -1,0 +1,37 @@
+[
+  {
+    "step": "01-discover",
+    "action": "noop",
+    "assert_visible": true
+  },
+  {
+    "step": "02-category",
+    "action": "OK",
+    "assert_visible": true
+  },
+  {
+    "step": "03-ranking",
+    "action": "OK",
+    "assert_visible": true
+  },
+  {
+    "step": "04-data-state",
+    "action": "OK",
+    "assert_visible": true
+  },
+  {
+    "step": "05-theme",
+    "action": "OK",
+    "assert_visible": null
+  },
+  {
+    "dom": {
+      "title": "红果剧场 · PC 改版原型（调研稿）",
+      "bodyLen": 1580,
+      "hasNuoNuo": true,
+      "hasHeLi": false,
+      "badFabrication": [],
+      "scriptCount": 1
+    }
+  }
+]

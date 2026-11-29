@@ -1,0 +1,32 @@
+[
+  {
+    "step": "01-discover",
+    "action": "noop",
+    "assert_visible": true
+  },
+  {
+    "step": "02-ranking",
+    "action": "OK",
+    "assert_visible": false
+  },
+  {
+    "step": "03-data-state",
+    "action": "MISSING",
+    "assert_visible": false
+  },
+  {
+    "step": "04-detail",
+    "action": "MISSING",
+    "assert_visible": false
+  },
+  {
+    "dom": {
+      "title": "红果短剧 · Mobile 改版交互原型",
+      "bodyLen": 1752,
+      "hasNuoNuo": true,
+      "hasHeLi": false,
+      "badFabrication": [],
+      "scriptCount": 1
+    }
+  }
+]

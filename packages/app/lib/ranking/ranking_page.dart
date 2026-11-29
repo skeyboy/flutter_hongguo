@@ -195,7 +195,23 @@ class _Heading extends StatelessWidget {
     for (final value in controller.boards) {
       if (value.id == controller.board) board = value.label;
     }
-    final name = '${[?track, ?board].join(' · ')}榜';
+    // 上游 show_name 自带后缀（推荐榜/热搜榜/热播榜…），再拼一次会写成
+    // 「漫剧 · 推荐榜榜」。与 TV 榜单页 _heading() 同口径：榜名已带后缀时
+    // 原样用；只有赛道名、或榜名不带后缀时才补「榜」。
+    final boardText = board == null
+        ? ''
+        : board.endsWith('榜')
+            ? board
+            : '$board榜';
+    final joined = [
+      if (track != null && track.isNotEmpty) track,
+      if (boardText.isNotEmpty) boardText,
+    ].join(' · ');
+    final name = joined.isEmpty
+        ? '榜单'
+        : boardText.isEmpty
+            ? '$joined榜'
+            : joined;
     final updated = controller.updatedAt;
     final stamped = updated == null
         ? null

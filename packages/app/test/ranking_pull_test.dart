@@ -73,6 +73,22 @@ class _LongBoardCatalog extends DesktopCatalog {
 }
 
 void main() {
+  testWidgets('页头沿用上游榜名，不拼出「热播榜榜」双后缀', (tester) async {
+    await _openBoard(tester);
+    // fake 的 seed track 与默认 track 不一致，先点赛道让它带上榜名。
+    await tester.tap(find.byKey(const ValueKey('rank-track-human')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('rank-board-human_hot_play')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('rank-heading')), findsOneWidget);
+    final allText = tester.widgetList<Text>(find.byType(Text)).map((w) => w.data ?? '').where((t) => t.contains('榜')).toList();
+    expect(allText.join(' '), contains('热播榜'));
+    expect(allText.join(' '), isNot(contains('榜榜')));
+    debugDefaultTargetPlatformOverride = null;
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('榜单 draws no 加载更多, even when upstream sends a cursor', (
     tester,
   ) async {
