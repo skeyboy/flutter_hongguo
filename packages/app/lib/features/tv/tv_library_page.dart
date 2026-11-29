@@ -295,7 +295,11 @@ class _TvSidebarShellState extends State<_TvSidebarShell> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   SizedBox(
-                    width: 170,
+                    // 10-foot UI 在 Android TV 把系统字号放大到 1.3~1.5x 时，
+                    // 固定 170 会让「切换主题」入口与底部 D-pad 提示溢出被裁。
+                    // 侧栏随字体缩放同比放宽；居中区是 Expanded，收窄有限，
+                    // 但换来放大字号下入口/提示都完整可见可达。
+                    width: 170 * MediaQuery.textScalerOf(context).scale(1.0),
                     child: FocusTraversalGroup(
                       child: ListView(
                         children: [
@@ -404,6 +408,9 @@ class _TvSidebarShellState extends State<_TvSidebarShell> {
                               onActivate: _toggleTheme,
                               child: Padding(
                                 padding: const EdgeInsets.all(12),
+                                // 10-foot UI 在系统字号放大到 1.5x 时，固定宽
+                                // 侧栏(170)里「图标 + 间距 + 切换主题」会溢出。
+                                // 让文字可收缩省略，图标与入口始终可见可达。
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
@@ -415,15 +422,30 @@ class _TvSidebarShellState extends State<_TvSidebarShell> {
                                       size: 20,
                                     ),
                                     const SizedBox(width: 10),
-                                    const Text('切换主题', style: TextStyle(fontSize: 18)),
+                                    const Flexible(
+                                      child: Text(
+                                        '切换主题',
+                                        style: TextStyle(fontSize: 18),
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
                                   ],
                                 ),
                               ),
                             ),
                           ),
-                          const Text(
-                            '上下切换栏目\n向右进入 · 向左返回',
-                            style: TextStyle(fontSize: 16),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+                            child: Text(
+                              '上下切换栏目\n向右进入 · 向左返回',
+                              style: TextStyle(
+                                fontSize: 16,
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurface
+                                    .withValues(alpha: 0.7),
+                              ),
+                            ),
                           ),
                         ],
                       ),
