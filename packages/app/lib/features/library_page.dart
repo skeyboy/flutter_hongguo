@@ -173,7 +173,7 @@ class _LibraryPageState extends LibraryPageStateBase {
   FocusNode? _catalogReturnFocus;
   int _nextOverlayOrder() => ++_overlaySequence;
 
-  bool get _catalogLayerOpen => mineOpen || rankOpen;
+  bool get _catalogLayerOpen => mineOpen || rankOpen || feedOpen;
   bool get _sortMenuOpen => sortMenuKey.currentState?.isOpen ?? false;
   bool get _hasOverlays =>
       _catalogLayerOpen ||
@@ -1832,8 +1832,9 @@ class _LibraryPageState extends LibraryPageStateBase {
     }
   }
 
-  /// 我的/榜单 cover the catalog instead of replacing it. Closing either one
-  /// restores the kept-alive feed and refreshes it only when settings changed.
+  /// 我的/榜单/推荐（桌面 overlay 形态）cover the catalog instead of replacing
+  /// it. Closing either one restores the kept-alive feed and refreshes it only
+  /// when settings changed.
   bool _closeCatalogLayer({bool restoreFocus = true}) {
     if (!_catalogLayerOpen) return false;
     final returnFocus = _catalogReturnFocus;
@@ -1841,6 +1842,7 @@ class _LibraryPageState extends LibraryPageStateBase {
     setState(() {
       mineOpen = false;
       rankOpen = false;
+      feedOpen = false;
       _catalogLayerOrder = 0;
     });
     _switchFeed(keepAlive: true, refresh: settingsChanged);
@@ -1940,10 +1942,11 @@ class _LibraryPageState extends LibraryPageStateBase {
   /// 榜单 and 我的 are not router pages, so a tap on either is a layer over
   /// whichever catalog page the router is on -- and a tap back on 发现 or 分类 is
   /// that layer coming off.
-  /// Tab 0「推荐」是 P2 新增的沉浸式竖屏 feed。它是独立路由，不占用 catalog
-  /// 的横滑 pane，也不改 [destination]——这样从 feed 返回时，下面两页的 rows
-  /// 和滚动位置都还在。横滑越界传进来的 index 0/1 仍指向 catalog pane，由
-  /// [_onNestedScroll] 直接调 [tabs].setActiveIndex，不走这条 tab 点击路径。
+  /// Tab 0「推荐」在移动端（compact）的沉浸式竖屏 feed：独立路由，不占用
+  /// catalog 的横滑 pane，也不改 [destination]——这样从 feed 返回时，下面
+  /// 两页的 rows 和滚动位置都还在。桌面侧栏布局不走这里（[_openFeedOverlay]
+  /// 覆盖层形态，左 rail 常驻）。横滑越界传进来的 index 0/1 仍指向 catalog
+  /// pane，由 [_onNestedScroll] 直接调 [tabs].setActiveIndex，不走 tab 点击。
   Future<void> _openImmersiveFeed() async {
     await pushAppPage<void>(
       context,
@@ -1956,8 +1959,17 @@ class _LibraryPageState extends LibraryPageStateBase {
   /// 点击导航目的地（[index] 是 tab 位置：0 推荐 / 1 剧场 / 2 榜单 / 3 我的）。
   void _selectTab(int index) {
     if (index == 0) {
-      // 推荐：竖屏 feed 独立路由；返回后由 _openImmersiveFeed 恢复下面的 feed。
-      unawaited(_openImmersiveFeed());
+      if (compact) {
+        // 移动端（compact）：全屏沉浸路由，符合 mobile-research §3 的全屏 feed。
+        // 窗口缩窄后 overlay 形态若残留，先复位再走路由，避免两份 feed 并存。
+        if (feedOpen) setState(() => feedOpen = false);
+        unawaited(_openImmersiveFeed());
+      } else {
+        // 桌面侧栏布局：feed 是内容区覆盖层（pc-research：左 rail 常驻），
+        // 侧栏不被盖住，点其他目的地直接切走。全屏路由会把 rail 盖住，
+        // 观众就回不来了（v0.3.40 缺陷，见 pc-recommended-overlay-fix.md）。
+        _openFeedOverlay();
+      }
       return;
     }
     if (index == 2) {
@@ -1975,6 +1987,27 @@ class _LibraryPageState extends LibraryPageStateBase {
     if (!wasOverlay && destination == catalogPane) return;
     tabs?.setActiveIndex(catalogPane);
     if (wasOverlay) _scheduleMore(feed);
+  }
+
+  /// 桌面端「推荐」：沉浸 feed 覆盖内容区，与 我的/榜单 同构。侧栏保持可见，
+  /// 切换目的地由 [_closeCatalogLayer] 统一关层并恢复 catalog feed；Esc/Back
+  /// 经 [_closeOverlays] 关最上层。feed 的加载与状态由页面自身持有。
+  void _openFeedOverlay() {
+    if (feedOpen) return;
+    final returnFocus = _catalogLayerOpen
+        ? _catalogReturnFocus
+        : FocusManager.instance.primaryFocus;
+    _closeOverlays(all: true);
+    _catalogReturnFocus = returnFocus;
+    final active = scrollOf(feed);
+    if (active.hasClients) feed.scroll = active.offset;
+    _catalogLayerOrder = _nextOverlayOrder();
+    setState(() {
+      feedOpen = true;
+      mineOpen = false;
+      rankOpen = false;
+    });
+    FocusManager.instance.primaryFocus?.unfocus();
   }
 
   void _openMine() {
@@ -3741,9 +3774,15 @@ class _LibraryPageState extends LibraryPageStateBase {
           label: '我的',
         ),
       ];
-      // 「推荐」是独立路由，不在 catalog 的 tab router 里，所以没有选中态；
+      // 「推荐」在桌面是内容区覆盖层（feedOpen），移动端是独立路由没有选中态；
       // catalog 页(0/1)一律显示「剧场」选中，榜单/我的仍按 overlay 选中。
-      final selected = rankOpen ? 2 : mineOpen ? 3 : 1;
+      final selected = feedOpen
+          ? 0
+          : rankOpen
+          ? 2
+          : mineOpen
+          ? 3
+          : 1;
       return CallbackShortcuts(
         bindings: _shortcutBindings,
         child: Scaffold(
@@ -3839,11 +3878,11 @@ class _LibraryPageState extends LibraryPageStateBase {
                     fit: StackFit.expand,
                     children: [
                       ExcludeFocus(
-                        excluding: mineOpen || rankOpen,
+                        excluding: _catalogLayerOpen,
                         child: ExcludeSemantics(
-                          excluding: mineOpen || rankOpen,
+                          excluding: _catalogLayerOpen,
                           child: Offstage(
-                            offstage: mineOpen || rankOpen,
+                            offstage: _catalogLayerOpen,
                             // Whatever the chip rows and the inner pages cannot spend
                             // -- no page that way inside this one -- is spent here,
                             // where the other page of the catalog waits.
@@ -3854,6 +3893,19 @@ class _LibraryPageState extends LibraryPageStateBase {
                           ),
                         ),
                       ),
+                      if (feedOpen)
+                        Positioned.fill(
+                          // 开层时 unfocus 会把焦点退到 route scope，够不到
+                          // shell 的 CallbackShortcuts；焦点必须落进 feed 子树，
+                          // Esc 才能沿焦点链冒泡到「关最上层」。
+                          child: Focus(
+                            autofocus: true,
+                            child: ImmersiveFeedPage(
+                              key: const ValueKey('immersive-feed-layer'),
+                              runtime: widget.runtime,
+                            ),
+                          ),
+                        ),
                       if (rankOpen)
                         Positioned.fill(
                           child: RankingPage(

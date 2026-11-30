@@ -154,6 +154,11 @@ abstract class LibraryPageStateBase extends State<LibraryPage> {
   /// a round trip back to 发现.
   bool rankOpen = false;
 
+  /// 推荐（沉浸 feed）在桌面侧栏布局下是内容区的覆盖层，与 我的/榜单 同构：
+  /// 左 rail 常驻（pc-research），切换目的地即关层。移动端 compact 走独立
+  /// 全屏路由（mobile-research §3），不用此标记。
+  bool feedOpen = false;
+
   /// A `看它所在的榜 ›` still owed to the viewer: the 赛道 it named. The tree of
   /// boards only arrives with the first answer, so the wish has to outlive the
   /// request that discovers it.
