@@ -74,8 +74,9 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('山海之间'), findsWidgets);
-    // 题材 is 分类's second level, so its failure is read on that page.
-    await tester.tap(find.text('分类').first);
+    // P2：两个 catalog pane 共用同一条题材 rail，从「剧场」进入 catalog 即可
+    // 读到它的失败态；原「分类」tab label 已不存在。
+    await tester.tap(find.text('剧场').first);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('theme-rail-retry')), findsOneWidget);
     catalog.failThemes = false;

@@ -175,6 +175,15 @@ Future<void> swipeTo(WidgetTester tester, int to) async {
   fail('the handover never arrived at page $to');
 }
 
+/// P2：原「分类」tab 已并入「剧场」，第二个 catalog 页（pane 1）不再有自己的
+/// tab label，只能从 pane 0 横滑到达。这里直接走横滑最终调用的 router 入口
+/// （见 library_page.dart `_onNestedScroll`），保住原 tab 直达时共享的一级/二级
+/// 状态——真正的横滑手势由下面的断言单独验证。
+Future<void> openCategories(WidgetTester tester, {bool settle = true}) async {
+  shell(tester).tabs!.setActiveIndex(1);
+  if (settle) await tester.pumpAndSettle();
+}
+
 /// Turns one page to the end of its own two levels: every 题材 of the last
 /// 类型, and no further.
 Future<void> runToEnd(WidgetTester tester, int pane) async {
@@ -278,7 +287,7 @@ void main() {
     // The handover is the gesture the hint was waiting for.
     expect(find.byKey(const ValueKey('swipe-hint')), findsNothing);
     // Back by the bar: 发现 is still standing on the pages it was left on.
-    await tester.tap(find.text('发现').first);
+    await tester.tap(find.text('剧场').first);
     await tester.pumpAndSettle();
     expectPage(tester, 0);
     expectInner(tester, 0, 'ai_series');
@@ -291,7 +300,7 @@ void main() {
   ) async {
     final runtime = FakeRuntime();
     await mount(tester, runtime, const Size(390, 844));
-    await tester.tap(find.text('分类').first);
+    await openCategories(tester);
     await tester.pumpAndSettle();
     expectPage(tester, 1);
     expectInner(tester, 1, 'short_play');
@@ -318,7 +327,7 @@ void main() {
     tester,
   ) async {
     await mount(tester, FakeRuntime(), const Size(390, 844));
-    await tester.tap(find.text('分类').first);
+    await openCategories(tester);
     await tester.pumpAndSettle();
     expectPage(tester, 1);
     expectInner(tester, 1, 'short_play');
@@ -332,7 +341,8 @@ void main() {
       tester
           .widget<NavigationBar>(find.byKey(const ValueKey('catalog-tabs')))
           .selectedIndex,
-      0,
+      // P2：catalog 的 pane 0/1 同属「剧场」tab，selected 一律是 1。
+      1,
     );
     expect(tester.takeException(), isNull);
   });
@@ -576,12 +586,12 @@ void main() {
     final runtime = FakeRuntime();
     await mount(tester, runtime, const Size(390, 844));
     // 分类 narrows to its own theme; 发现 asks the same shared level the same way.
-    await tester.tap(find.text('分类').first);
+    await openCategories(tester);
     await tester.pumpAndSettle();
     await tester.tap(railTheme.hitTestable());
     await tester.pumpAndSettle();
     expect(runtime.catalog.lastTheme, 'cate_7');
-    await tester.tap(find.text('发现').first);
+    await tester.tap(find.text('剧场').first);
     await tester.pumpAndSettle();
     expectPage(tester, 0);
     expect(find.text('山海之间'), findsWidgets);
@@ -604,7 +614,7 @@ void main() {
     expect(runtime.catalog.lastGenre, 'comic_series');
     // ...and the page left behind answers the same first level, because that
     // is one value shared by both.
-    await tester.tap(find.text('分类').first);
+    await openCategories(tester);
     await tester.pumpAndSettle();
     expectInner(tester, 1, 'comic_series');
     expect(
@@ -669,7 +679,7 @@ void main() {
     // The page asks for its themes as it opens; the entry below lands while
     // that is still in the air.
     expect(catalog.themeCalls.length, 1);
-    await tester.tap(find.text('分类').first);
+    await openCategories(tester, settle: false);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     // Refilling here would start a second request, and themes is one shared
@@ -698,8 +708,10 @@ void main() {
     expect(find.byKey(const ValueKey('my-page')), findsOneWidget);
     expectPage(tester, 1);
     // Coming back restores the page that was left, not a fresh request.
-    await tester.tap(find.text('分类').first);
+    // P2：先点「剧场」卸掉 我的 overlay 并回 pane 0，再走 pane 1 的入口。
+    await tester.tap(find.text('剧场').first);
     await tester.pumpAndSettle();
+    await openCategories(tester);
     expect(find.byKey(const ValueKey('my-page')), findsNothing);
     expectPage(tester, 1);
     expect(
@@ -713,14 +725,14 @@ void main() {
     tester,
   ) async {
     await mount(tester, FakeRuntime(), const Size(390, 844));
-    await tester.tap(find.text('分类').first);
+    await openCategories(tester, settle: false);
     await tester.pump();
     expectPage(tester, 1);
     // 分类 is now waiting out the debounce it armed on entry. Leaving right
     // away puts 发现 back on screen while that is pending, so a single shared
     // timer would be cancelled as 发现's -- and a guard that reads the visible
     // page would skip the refresh of the page that asked for it.
-    await tester.tap(find.text('发现').first);
+    await tester.tap(find.text('剧场').first);
     await tester.pump(const Duration(milliseconds: 100));
     expectPage(tester, 0);
     await tester.pumpAndSettle();
@@ -823,7 +835,7 @@ void main() {
     runtime.catalog = FakeCatalog();
     await runtime.saveSettings(const AppSettings(autoLoadMore: false));
     await tester.pump();
-    await tester.tap(find.text('发现').first);
+    await tester.tap(find.text('剧场').first);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump();
@@ -919,7 +931,7 @@ void main() {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
     await mount(tester, FakeRuntime(), const Size(390, 844));
-    await tester.tap(find.text('分类').first);
+    await openCategories(tester);
     await tester.pumpAndSettle();
     expectPage(tester, 1);
     expectInner(tester, 1, 'short_play');
@@ -951,7 +963,7 @@ void main() {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
     await mount(tester, FakeRuntime(WideThemesCatalog()), const Size(320, 844));
-    await tester.tap(find.text('分类').first);
+    await openCategories(tester);
     await tester.pumpAndSettle();
     final far = find.byKey(const ValueKey('theme-rail-cate_11'));
     expect(far, findsOneWidget);
@@ -977,17 +989,22 @@ void main() {
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
     await mount(tester, FakeRuntime(), const Size(1280, 900));
     expect(shellPage(tester), 0);
+    // P2：pane 1 没有自己的 tab，先经 router 直达过去；「剧场」（catalog-tab-1）
+    // 是回 pane 0 的那条路，断言的仍是 sidebar 点击把 pager 一步送到目的地。
+    // 桌面宿主不吃手势横滑（见上面的 "a mouse drag pages nothing"），故走 router。
+    await openCategories(tester);
+    expect(shellPage(tester), 1);
     await tester.tap(find.byKey(const ValueKey('catalog-tab-1')));
-    // The click is the whole request, so the pager is already on 分类 before the
+    // The click is the whole request, so the pager is already on 剧场 before the
     // first frame of it is drawn -- no in-between on any pump after that.
-    expect(shellPage(tester), 1);
+    expect(shellPage(tester), 0);
     await tester.pump();
-    expect(shellPage(tester), 1);
+    expect(shellPage(tester), 0);
     await tester.pump(const Duration(milliseconds: 100));
-    expect(shellPage(tester), 1);
+    expect(shellPage(tester), 0);
     await tester.pumpAndSettle();
-    expectPage(tester, 1);
-    expect(shellPage(tester), closeTo(1, 0.001));
+    expectPage(tester, 0);
+    expect(shellPage(tester), closeTo(0, 0.001));
     expect(tester.takeException(), isNull);
     debugDefaultTargetPlatformOverride = null;
   });
@@ -1001,6 +1018,8 @@ void main() {
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
     await mount(tester, FakeRuntime(), const Size(1280, 900));
     expect(shellPage(tester), 0);
+    await openCategories(tester);
+    expect(shellPage(tester), 1);
     await tester.tap(find.byKey(const ValueKey('catalog-tab-1')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
@@ -1008,9 +1027,31 @@ void main() {
     expect(justAfter, greaterThan(0));
     expect(justAfter, lessThan(1));
     await tester.pumpAndSettle();
-    expectPage(tester, 1);
-    expect(shellPage(tester), closeTo(1, 0.001));
+    expectPage(tester, 0);
+    expect(shellPage(tester), closeTo(0, 0.001));
     expect(tester.takeException(), isNull);
     debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('推荐 and 剧场 replace the two catalog tab labels', (tester) async {
+    await mount(tester, FakeRuntime(), const Size(390, 844));
+    // P2：4 tab 是 推荐 / 剧场 / 榜单 / 我的；两个 catalog pane 都归「剧场」。
+    expect(find.text('推荐'), findsOneWidget);
+    expect(find.text('剧场'), findsOneWidget);
+    expect(find.text('发现'), findsNothing);
+    expect(find.text('分类'), findsNothing);
+    // 点「剧场」进 pane 0，并保持「剧场」选中（catalog 页 selected 恒为 1）。
+    await tester.tap(find.text('剧场').first);
+    await tester.pumpAndSettle();
+    expectPage(tester, 0);
+    NavigationBar bar() => tester.widget<NavigationBar>(
+      find.byKey(const ValueKey('catalog-tabs')),
+    );
+    expect(bar().selectedIndex, 1);
+    // 从 pane 0 横滑越过自己的三级，落到 pane 1；tab 选中态不变。
+    await swipeTo(tester, 1);
+    expectPage(tester, 1);
+    expect(bar().selectedIndex, 1);
+    expect(tester.takeException(), isNull);
   });
 }

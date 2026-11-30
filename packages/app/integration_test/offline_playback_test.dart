@@ -486,7 +486,8 @@ void main() {
         await capture('settings-pc');
         await tester.tap(find.byType(BackButton));
         await tester.pumpAndSettle();
-        await tester.tap(find.widgetWithText(ListTile, '发现'));
+        // P2：回目录页点「剧场」（两个 catalog pane 都归它）。
+        await tester.tap(find.widgetWithText(ListTile, '剧场'));
         await tester.pumpAndSettle();
       } else {
         final view = tester.view;
@@ -539,7 +540,8 @@ void main() {
       await capture('theme-dark-mobile');
       await tester.tap(find.byType(BackButton));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('发现'));
+      // P2：原「发现」tab label 已改为「剧场」。
+      await tester.tap(find.text('剧场'));
       await tester.pumpAndSettle();
       await capture('library');
       await tester.ensureVisible(find.text('离线播放验证').last);

@@ -13,6 +13,7 @@ import 'package:hongguo_api/hongguo_api.dart';
 import 'package:hongguo_core/hongguo_core.dart';
 
 import 'catalog_grid.dart';
+import 'immersive_feed_page.dart';
 import '../personal/personal_library.dart';
 import '../platform/background/host_policy.dart';
 import '../platform/runtime.dart';
@@ -786,7 +787,9 @@ class _LibraryPageState extends LibraryPageStateBase {
     // 我的 is not in the swipe, and nothing lies before 发现. Both ends are now
     // an explicit answer rather than a silent drop (§7.10 双边界不可执行).
     if (panes.contains(wanted)) {
-      _selectTab(wanted);
+      // 横滑只在 catalog 的 pane 0/1 之间切换。P2 起 tab 0「推荐」是独立 feed
+      // 路由，不能让 pane 1 向左滑回 pane 0 时误开沉浸 feed，故直接走 router。
+      tabs?.setActiveIndex(wanted);
     } else if (!_boundaryToastShown) {
       _boundaryToastShown = true;
       _explain(_cascadeBoundaryMessage(forward));
@@ -1937,7 +1940,26 @@ class _LibraryPageState extends LibraryPageStateBase {
   /// 榜单 and 我的 are not router pages, so a tap on either is a layer over
   /// whichever catalog page the router is on -- and a tap back on 发现 or 分类 is
   /// that layer coming off.
+  /// Tab 0「推荐」是 P2 新增的沉浸式竖屏 feed。它是独立路由，不占用 catalog
+  /// 的横滑 pane，也不改 [destination]——这样从 feed 返回时，下面两页的 rows
+  /// 和滚动位置都还在。横滑越界传进来的 index 0/1 仍指向 catalog pane，由
+  /// [_onNestedScroll] 直接调 [tabs].setActiveIndex，不走这条 tab 点击路径。
+  Future<void> _openImmersiveFeed() async {
+    await pushAppPage<void>(
+      context,
+      AppScreen.immersiveFeed,
+      (_) => ImmersiveFeedPage(runtime: widget.runtime),
+    );
+    if (mounted) _scheduleMore(feed);
+  }
+
+  /// 点击导航目的地（[index] 是 tab 位置：0 推荐 / 1 剧场 / 2 榜单 / 3 我的）。
   void _selectTab(int index) {
+    if (index == 0) {
+      // 推荐：竖屏 feed 独立路由；返回后由 _openImmersiveFeed 恢复下面的 feed。
+      unawaited(_openImmersiveFeed());
+      return;
+    }
     if (index == 2) {
       _openRanking();
       return;
@@ -1946,14 +1968,13 @@ class _LibraryPageState extends LibraryPageStateBase {
       _openMine();
       return;
     }
+    // index 1「剧场」：回到 catalog 的首个 pane（发现页）。从 overlay 或 feed
+    // 返回时保留 rows 与 cursor。
     final wasOverlay = _closeCatalogLayer();
-    if (index == destination) {
-      // Back from an overlay: the rows and the cursor are the ones that were
-      // left, unless the viewer changed something in there that moves the feed.
-      if (wasOverlay) _scheduleMore(feed);
-      return;
-    }
-    tabs?.setActiveIndex(index);
+    const catalogPane = 0;
+    if (!wasOverlay && destination == catalogPane) return;
+    tabs?.setActiveIndex(catalogPane);
+    if (wasOverlay) _scheduleMore(feed);
   }
 
   void _openMine() {
@@ -3695,16 +3716,19 @@ class _LibraryPageState extends LibraryPageStateBase {
           return child;
         },
       );
+      // P2 结构性改版：4 tab 语义对齐原型「推荐 / 剧场 / 榜单 / 我的」。
+      // 「推荐」是沉浸式竖屏 feed，走独立路由（见 _selectTab 的 index 0），
+      // 不占用 catalog 的横滑 pane；「剧场」沿用现 catalog 浏览页（pane 0/1）。
       const destinations = [
         NavigationDestination(
-          icon: Icon(Icons.explore_outlined),
-          selectedIcon: Icon(Icons.explore),
-          label: '发现',
+          icon: Icon(Icons.play_circle_outlined),
+          selectedIcon: Icon(Icons.play_circle),
+          label: '推荐',
         ),
         NavigationDestination(
           icon: Icon(Icons.grid_view_outlined),
           selectedIcon: Icon(Icons.grid_view_rounded),
-          label: '分类',
+          label: '剧场',
         ),
         NavigationDestination(
           icon: Icon(Icons.leaderboard_outlined),
@@ -3717,11 +3741,9 @@ class _LibraryPageState extends LibraryPageStateBase {
           label: '我的',
         ),
       ];
-      final selected = rankOpen
-          ? 2
-          : mineOpen
-          ? 3
-          : destination;
+      // 「推荐」是独立路由，不在 catalog 的 tab router 里，所以没有选中态；
+      // catalog 页(0/1)一律显示「剧场」选中，榜单/我的仍按 overlay 选中。
+      final selected = rankOpen ? 2 : mineOpen ? 3 : 1;
       return CallbackShortcuts(
         bindings: _shortcutBindings,
         child: Scaffold(

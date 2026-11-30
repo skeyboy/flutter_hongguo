@@ -50,7 +50,8 @@ void main() {
 
     await tester.tap(find.text('榜单'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('发现'));
+    // P2：两个 catalog pane 都归「剧场」tab，回目录页点它。
+    await tester.tap(find.text('剧场'));
     await tester.pumpAndSettle();
 
     // The second row is still the 主题 the viewer chose, and the type above it

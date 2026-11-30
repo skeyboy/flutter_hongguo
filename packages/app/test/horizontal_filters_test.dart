@@ -59,10 +59,11 @@ void main() {
   }
 
   /// 题材 is 分类's second level, so a rail assertion starts by entering that
-  /// page -- by its own item of the navigation bar, which is where a viewer
-  /// who wants the whole row of types goes.
+  /// page. P2 起「分类」不再是独立 tab：pane 1 由 pane 0 横滑到达，这里走横滑
+  /// 最终调用的同一个 router 入口，保住共享的题材/类型状态。
   Future<void> openCategories(WidgetTester tester) async {
-    await tester.tap(find.text('分类').first);
+    final dynamic state = tester.state(find.byType(LibraryPage));
+    state.tabs!.setActiveIndex(1);
     await tester.pumpAndSettle();
   }
 
@@ -240,7 +241,7 @@ void main() {
     // the tree while the ranking list is on screen -- and back the moment the
     // viewer leaves it, with nothing re-requested.
     expect(find.byKey(const ValueKey('theme-rail')), findsNothing);
-    await tester.tap(find.text('发现').first);
+    await tester.tap(find.text('剧场').first);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('rank-page')), findsNothing);
     expect(
@@ -249,7 +250,7 @@ void main() {
     );
     expect(find.byKey(const ValueKey('theme-rail')), findsOneWidget);
     // 分类 never inherits anything from the rail either: it shows its own types.
-    await tester.tap(find.text('分类').first);
+    await openCategories(tester);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('filter-view-rank')), findsNothing);
     expect(

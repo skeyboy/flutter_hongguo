@@ -379,7 +379,9 @@ void main() {
     // Leave room for the recorder to start before the first state is captured.
     await _live(tester, 4000);
 
-    await tester.tap(find.text('分类').first);
+    // P2：「分类」不再是独立 tab，pane 1 由 pane 0 横滑到达；fixture 的横滑
+    // 助手会在标记日志里留下 handover 证据。
+    await _swipeTo(tester, 1);
     await _live(tester, 1500);
     final dynamic railState = _shell(tester);
     _mark(
@@ -560,7 +562,8 @@ void main() {
     );
     // Coming back is the promise the destination was added for: 发现 is where it
     // was, with the same 类型 lit and the same list scrolled to the same pixel.
-    await tester.tap(find.byKey(const ValueKey('catalog-tab-0')));
+    // P2：catalog-tab-0 现在是「推荐」独立 feed 路由；回 pane 0 要点「剧场」。
+    await tester.tap(find.byKey(const ValueKey('catalog-tab-1')));
     await _live(tester, 1200);
     expect(
       find.byKey(const ValueKey('rank-page')),
@@ -635,9 +638,8 @@ void main() {
     // The last 类型 and its last 题材, both reached by tapping the end of what the
     // row offers -- the last chip on the phone, the last line of 更多 ▾ where the
     // row keeps a tail -- rather than by pulling through everything in between:
-    // 发现 is the first tab, so the next pull finds nothing left inside this page
-    // and opens 分类 -- the deep end of the handover, and the first answer the
-    // shell is allowed to give from here.
+    // pane 0（「剧场」tab 的首个 catalog 页）之后只剩 pane 1，所以这一滑在本页
+    // 内部再无可花，直接交接开 pane 1（原「分类」）——这是 shell 唯一能给出的答案。
     await _tapChip(
       tester,
       find.byKey(const ValueKey('filter-genre-discover-ai_series')),

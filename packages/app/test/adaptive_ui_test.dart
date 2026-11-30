@@ -385,7 +385,9 @@ void main() {
     ) async {
       final runtime = FakeRuntime();
       await mount(tester, runtime, size);
-      await tester.tap(find.text('分类').first);
+      // P2：原「分类」并入「剧场」，两个 catalog pane 共用同一条题材 rail，
+      // 从「剧场」tab 进入 pane 0 即可，不再有「分类」tab label。
+      await tester.tap(find.text('剧场').first);
       await tester.pumpAndSettle();
       // 题材 lives in the rail now, so choosing one never opens a sheet.
       expect(

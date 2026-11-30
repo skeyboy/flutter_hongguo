@@ -24,7 +24,9 @@ enum AppScreen {
   cacheMetadata('CacheMetadata', '/cache/metadata'),
   // 发现 tab 的「更多筛选」入口页：浮层改为独立路由（模块 B）。
   // 路由表由 AppScreen.values 统一生成，这里只登记枚举项。
-  discoverFilter('DiscoverFilter', '/discover-filter');
+  discoverFilter('DiscoverFilter', '/discover-filter'),
+  // 推荐 tab 的沉浸式竖屏 feed：P2 结构性改版，独立路由承载真实剧集流。
+  immersiveFeed('ImmersiveFeed', '/immersive-feed');
 
   final String routeName, path;
   const AppScreen(this.routeName, this.path);

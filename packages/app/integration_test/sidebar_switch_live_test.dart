@@ -4,6 +4,10 @@
 /// chip click, whose pager still animates, so one recording holds both a jump
 /// and a slide to compare. Prints wall-clock markers plus the window rect, so
 /// tool/verify_sidebar_switch_live.sh can cut the clip into per-switch strips.
+///
+/// P2：侧栏已是「推荐 / 剧场 / 榜单 / 我的」，分类页（pane 1）改由横滑到达，
+/// 不再有独立 tab。jump 腿因此改用「剧场 ↔ 榜单」两个真实侧栏目的地——切换
+/// 一步落位；slide 腿点 pane 0（剧场）内的类型 chip，其内部 pager 仍有动画。
 library;
 
 import 'dart:ui' as ui;
@@ -38,9 +42,10 @@ Future<void> _live(WidgetTester tester, int ms) async {
 }
 
 /// The shell's own pager position, sampled as fast as the loop goes: 0.00 with
-/// 发现 in front, 1.00 with 分类, and a value between the two in every frame a
-/// slide is still drawing. This is the reading the claim rests on -- the frame
-/// strips cut from the recording are the illustration of the same switch.
+/// 剧场（pane 0）in front, 1.00 with 分类（pane 1，横滑到达）, and a value
+/// between the two in every frame a slide is still drawing. This is the reading
+/// the claim rests on -- the frame strips cut from the recording are the
+/// illustration of the same switch.
 Future<void> _sampleShell(WidgetTester tester, int ms) async {
   final until = DateTime.now().add(Duration(milliseconds: ms));
   while (DateTime.now().isBefore(until)) {
@@ -97,18 +102,20 @@ void main() {
     // Leave room for the recorder to start before the first switch.
     await _live(tester, 4000);
     for (var i = 0; i < 4; i++) {
+      // jump 腿：榜单 ↔ 剧场，两个真实侧栏目的地，一步落位、无余滑。
       _mark(i.isEven ? 'jump-in' : 'jump-out');
-      await _tap(tester, i.isEven ? 'catalog-tab-1' : 'catalog-tab-0');
+      await _tap(tester, i.isEven ? 'catalog-tab-2' : 'catalog-tab-1');
       await _sampleShell(tester, 500);
       await _live(tester, 600);
-      if (i.isEven) {
-        // The control inside the same clip: 类型 is turned by the page's own
-        // pager, which is left animating.
+      if (i.isOdd) {
+        // The control inside the same clip: 类型 is turned by pane 0's own
+        // pager, which is left animating. The 剧场 pane keeps the discover
+        // key prefix; 分类（pane 1）才是 filter-genre-categories-*。
         _mark('slide');
-        await _tap(tester, 'filter-genre-categories-comic_series');
+        await _tap(tester, 'filter-genre-discover-comic_series');
         await _live(tester, 1100);
         _mark('slide-back');
-        await _tap(tester, 'filter-genre-categories-short_play');
+        await _tap(tester, 'filter-genre-discover-short_play');
         await _live(tester, 1100);
       }
     }

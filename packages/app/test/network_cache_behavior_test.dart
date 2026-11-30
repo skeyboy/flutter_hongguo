@@ -6,7 +6,7 @@ import 'package:hongguo_app/features/library_page.dart';
 import 'package:hongguo_core/hongguo_core.dart';
 
 import 'interaction_cache_test.dart'
-    show ControlledCatalog, CacheRuntime, mount;
+    show ControlledCatalog, CacheRuntime, mount, openCategories;
 
 class ScopedCatalog extends ControlledCatalog {
   final scopes = <CatalogRequestScope?>[];
@@ -68,7 +68,7 @@ void main() {
           const CatalogPage([Drama(id: '1', title: '已缓存发现')]),
         );
         await t.pumpAndSettle();
-        await t.tap(find.text('分类').first);
+        await openCategories(t);
         await t.pump(const Duration(milliseconds: 300));
         catalog.pending[1].complete(
           const CatalogPage([Drama(id: '2', title: '已缓存分类')]),
@@ -77,7 +77,7 @@ void main() {
         // Swiping back to a page the viewer already loaded keeps its rows on
         // screen and asks for them again in the background -- the same promise
         // a kept theme makes.
-        await t.tap(find.text('发现').first);
+        await t.tap(find.text('剧场').first);
         await t.pump(const Duration(milliseconds: 300));
         await t.pump(const Duration(milliseconds: 300));
         expect(catalog.pending, hasLength(3));
@@ -108,7 +108,7 @@ void main() {
       addTearDown(runtime.dispose);
       await mount(t, runtime, Size(width, 900));
       expect(catalog.scopes.first, isNotNull);
-      await t.tap(find.text('分类').first);
+      await openCategories(t);
       await t.pump(const Duration(milliseconds: 300));
       expect(catalog.scopes.first!.isCancelled, isTrue);
       expect(catalog.scopes.last!.isCancelled, isFalse);

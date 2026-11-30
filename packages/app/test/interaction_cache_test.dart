@@ -103,6 +103,15 @@ Future<void> mount(WidgetTester tester, FakeRuntime runtime, Size size) async {
   await tester.pump(const Duration(milliseconds: 200));
 }
 
+/// P2：原「分类」tab 已并入「剧场」，pane 1 由 pane 0 横滑到达。这里走横滑
+/// 最终调用的同一个 router 入口，保住原 tab 直达时共享的题材/类型状态。
+Future<void> openCategories(WidgetTester tester) async {
+  final dynamic state = tester.state(find.byType(LibraryPage));
+  state.tabs!.setActiveIndex(1);
+  // 与原来的 tab 点击一样，只泵过切换等待；被测试自己持有的请求由它完成。
+  await tester.pump(const Duration(milliseconds: 300));
+}
+
 void main() {
   for (final width in [390.0, 1280.0]) {
     testWidgets('the rail stays interactive after long scroll at $width', (
@@ -116,7 +125,7 @@ void main() {
       await tester.pumpAndSettle();
       // 题材 is 分类's second level, so the rail -- and the scroll that has to
       // keep it pinned -- belongs to that page alone.
-      await tester.tap(find.text('分类').first);
+      await openCategories(tester);
       await tester.pump(const Duration(milliseconds: 300));
       catalog.pending.last.complete(
         CatalogPage(List.generate(90, (i) => Drama(id: '$i', title: '故事$i'))),
@@ -162,7 +171,7 @@ void main() {
         const CatalogPage([Drama(id: '1', title: '旧缓存')]),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('分类').first);
+      await openCategories(tester);
       // A page entered for the first time asks after the switch pause.
       await tester.pump(const Duration(milliseconds: 300));
       catalog.pending.last.complete(
@@ -170,7 +179,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       clock = clock.add(const Duration(seconds: 31));
-      await tester.tap(find.text('发现').first);
+      await tester.tap(find.text('剧场').first);
       // The swipe settles, then the page being come back to refreshes itself.
       await tester.pump(const Duration(milliseconds: 300));
       await tester.pump(const Duration(milliseconds: 300));
@@ -200,7 +209,7 @@ void main() {
   testWidgets('old response cannot overwrite switched list', (tester) async {
     final catalog = ControlledCatalog();
     await mount(tester, CacheRuntime(catalog), const Size(390, 900));
-    await tester.tap(find.text('分类').first);
+    await openCategories(tester);
     await tester.pump(const Duration(milliseconds: 300));
     catalog.pending.last.complete(
       const CatalogPage([Drama(id: '2', title: '当前分类')]),
@@ -373,13 +382,13 @@ void main() {
         await tester.tap(find.byType(BackButton));
         await tester.pumpAndSettle();
       }
-      await tester.tap(find.text('发现').last);
+      await tester.tap(find.text('剧场').last);
       await tester.pumpAndSettle();
       // Back from 我的 the list is the one that was left -- its cursor already
       // exhausted, nothing asked again. A type that has not been opened yet is
       // the list that still has a next page, so that is where manual paging is
       // checked with 自动加载下一页 switched off.
-      await tester.tap(find.text('分类').first);
+      await openCategories(tester);
       await tester.pumpAndSettle();
       await tester.tap(
         find.byKey(const ValueKey('filter-genre-categories-comic_series')),

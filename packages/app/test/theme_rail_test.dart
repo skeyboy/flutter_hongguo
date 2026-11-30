@@ -78,6 +78,14 @@ Future<void> mount(WidgetTester tester, FakeRuntime runtime, Size size) async {
   await tester.pump(const Duration(milliseconds: 200));
 }
 
+/// P2：原「分类」tab 已并入「剧场」，pane 1 由 pane 0 横滑到达。这里走横滑
+/// 最终调用的同一个 router 入口，保住原 tab 直达时共享的题材/类型状态。
+Future<void> openCategories(WidgetTester tester) async {
+  final dynamic state = tester.state(find.byType(LibraryPage));
+  state.tabs!.setActiveIndex(1);
+  await tester.pump();
+}
+
 /// Enters 分类, where the rail has 全部 / 玄幻 / 都市, and answers the request.
 Future<void> openCategory(WidgetTester tester, RailCatalog catalog) async {
   // Nothing settles while a held request is open, so answer 发现 first.
@@ -85,7 +93,7 @@ Future<void> openCategory(WidgetTester tester, RailCatalog catalog) async {
     if (!page.isCompleted) page.complete(rows('发现'));
   }
   await tester.pump();
-  await tester.tap(find.text('分类').first);
+  await openCategories(tester);
   // A page that has never been opened waits out the switch pause before it
   // asks for its first page, so the request is not there yet right after the
   // tap.
@@ -282,7 +290,7 @@ void main() {
     // so the mode had to empty the rail and fill it with boards; the destination
     // asks its own question and leaves 发现's rail holding the children of the
     // type it was on -- both rows still there, exactly as they were left.
-    await tester.tap(find.text('发现').first);
+    await tester.tap(find.text('剧场').first);
     await answer(tester, catalog, '发现');
     expect(find.byKey(const ValueKey('theme-rail')), findsOneWidget);
     expect(find.byKey(const ValueKey('filter-view-rank')), findsNothing);
@@ -291,7 +299,7 @@ void main() {
     expect(find.byKey(const ValueKey('rank-page')), findsOneWidget);
     expect(find.text('榜故事0'), findsWidgets);
     expect(find.byKey(const ValueKey('theme-rail')), findsNothing);
-    await tester.tap(find.text('发现').first);
+    await tester.tap(find.text('剧场').first);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('rank-page')), findsNothing);
     expect(find.byKey(const ValueKey('theme-rail')), findsOneWidget);
