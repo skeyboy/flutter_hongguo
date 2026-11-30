@@ -8,6 +8,7 @@ import '../personal/favorite_button.dart';
 import '../platform/runtime.dart';
 import '../playback/episode_swipe.dart';
 import '../widgets/drama_cover.dart';
+import 'immersive_feed_player.dart';
 import 'player_page.dart';
 
 /// 会话级首屏缓存，按 runtime 隔离：同一 tab 切走再回来不必再问一次上游，
@@ -26,10 +27,21 @@ class _BrowseSnapshot {
 ///
 /// 只消费真实 catalog 数据：题材固定 `short_play`，排序固定 `hot_score`
 /// （上游没有个性化推荐接口，所以顶部只诚实标注「热门」）。
+///
+/// 自动播放（契约 §4 的降级口径已被推翻为「带播放器回来」）：feed 级持有
+/// **至多一个** [FeedPlayer] 实例，只属于当前可见页——PageView 多页并存的
+/// build 期间不会新建播放器，切页时旧实例先入队 pause+dispose，新实例在
+/// 队列排空后才创建，libmpv 原生插件因此永远只有一个活体。测试注入
+/// [playerFactory]，默认走 [createFeedPlayer]。
 class ImmersiveFeedPage extends StatefulWidget {
-  const ImmersiveFeedPage({super.key, required this.runtime});
+  const ImmersiveFeedPage({
+    super.key,
+    required this.runtime,
+    this.playerFactory = createFeedPlayer,
+  });
 
   final AppRuntime runtime;
+  final FeedPlayerFactory playerFactory;
 
   @override
   State<ImmersiveFeedPage> createState() => _ImmersiveFeedPageState();
@@ -47,6 +59,19 @@ class _ImmersiveFeedPageState extends State<ImmersiveFeedPage> {
   String? _notice;
   int _emptyPages = 0;
 
+  // ---- 内嵌播放（单实例）状态 -------------------------------------------
+  // 所有播放器操作都串在 _playQueue 上：释放（pause+dispose）永远先于下一次
+  // 创建完成，保证同一时刻至多一个 media_kit Player 活体。
+  Future<void> _playQueue = Future.value();
+  int _currentPage = 0;
+  FeedPlayer? _player;
+  int? _playerIndex;
+  StreamSubscription<Object>? _playerFailures;
+
+  /// 当前页的自动播放失败：非空时该页退化为静态卡片态并展示真实错误。
+  int? _playbackErrorPage;
+  Object? _playbackError;
+
   @override
   void initState() {
     super.initState();
@@ -56,6 +81,9 @@ class _ImmersiveFeedPageState extends State<ImmersiveFeedPage> {
   @override
   void dispose() {
     _scope.cancel();
+    // 页面离开是最终释放：入队 pause+dispose，链上的闭包自持引用，
+    // 与 State 生命周期解耦。
+    _releasePlayer();
     _pageController.dispose();
     super.dispose();
   }
@@ -181,9 +209,95 @@ class _ImmersiveFeedPageState extends State<ImmersiveFeedPage> {
     }
   }
 
+  /// 把当前播放器的释放（pause + dispose）排到队列尾部；重复调用只排一次，
+  /// 因为 _player 被立刻置空，闭包捕获的是局部引用。
+  void _releasePlayer() {
+    _playerFailures?.cancel();
+    _playerFailures = null;
+    final player = _player;
+    _player = null;
+    _playerIndex = null;
+    if (player == null) return;
+    _playQueue = _playQueue.then((_) async {
+      await player.pause();
+      await player.dispose();
+    });
+  }
+
   void _onPageChanged(int index) {
+    _currentPage = index;
+    if (_playbackErrorPage != null || _player != null) {
+      _playbackErrorPage = null;
+      _playbackError = null;
+      setState(() {});
+    }
+    // 旧页滑走即释放其播放器；新页的卡片加载完 detail 后经 _requestPlay
+    // 排队创建新实例，队列保证创建发生在旧实例释放完成之后。
+    _releasePlayer();
     // 末尾那张是加载 / 重试卡，不是一部剧；靠近它就开始下一页。
     if (index >= _items.length - 1) unawaited(_more());
+  }
+
+  /// 卡片请求自动播放（切剧进入新页 / 集内切集 / 从独立播放页返回 / 重试）。
+  /// 同页请求复用现有实例原地换源，绝不新建第二个播放器。
+  void _requestPlay(int pageIndex, DramaDetail detail, int episodeIndex, Duration offset) {
+    _playQueue = _playQueue
+        .then((_) => _startPlayback(pageIndex, detail, episodeIndex, offset))
+        // 队列必须存活：一条失败不能拖垮后续的释放与播放。
+        .catchError((Object error, StackTrace trace) {});
+    unawaited(_playQueue);
+  }
+
+  Future<void> _startPlayback(
+    int pageIndex,
+    DramaDetail detail,
+    int episodeIndex,
+    Duration offset,
+  ) async {
+    if (!mounted || pageIndex != _currentPage) return;
+    final episodes = detail.episodes;
+    if (episodes.isEmpty || episodeIndex < 0 || episodeIndex >= episodes.length) {
+      return;
+    }
+    var player = _player;
+    if (player == null || _playerIndex != pageIndex) {
+      player = widget.playerFactory(widget.runtime);
+      _player = player;
+      _playerIndex = pageIndex;
+      _playerFailures = player.failures.listen(
+        (error) => _onPlaybackFailure(pageIndex, error),
+      );
+      if (mounted) setState(() {}); // 把 video surface 挂进当前页卡片
+    }
+    try {
+      if (mounted && _playbackErrorPage == pageIndex) {
+        setState(() {
+          _playbackErrorPage = null;
+          _playbackError = null;
+        });
+      }
+      await player.open(episodes[episodeIndex].vid, offset: offset, play: true);
+    } catch (error) {
+      _onPlaybackFailure(pageIndex, error);
+    }
+  }
+
+  /// 取址或播放失败：释放播放器，当前页退化为静态卡片态并给出真实错误。
+  /// 不崩溃、不造假数据；用户可点「重试播放」再试一次。
+  void _onPlaybackFailure(int pageIndex, Object error) {
+    if (!mounted || pageIndex != _currentPage) return;
+    _releasePlayer();
+    setState(() {
+      _playbackErrorPage = pageIndex;
+      _playbackError = error;
+    });
+  }
+
+  /// 独立播放页要创建自己的 media_kit Player，内嵌实例必须先彻底释放，
+  /// 否则同一时刻会有两个 libmpv。等队列排空再放行。
+  Future<void> _suspendPlayback() async {
+    _releasePlayer();
+    await _playQueue;
   }
 
   void _goTo(int index) {
@@ -299,6 +413,13 @@ class _ImmersiveFeedPageState extends State<ImmersiveFeedPage> {
                     drama: items[index],
                     index: index,
                     scope: _scope,
+                    // 只有当前页拿得到播放器；离屏页 build 的是纯静态卡。
+                    player: _playerIndex == index ? _player : null,
+                    playbackError: _playbackErrorPage == index
+                        ? _playbackError
+                        : null,
+                    onPlay: _requestPlay,
+                    onSuspend: _suspendPlayback,
                     onNextDrama: () => _goTo(index + 1),
                     onPreviousDrama: () => _goTo(index - 1),
                   );
@@ -331,6 +452,10 @@ class _FeedCard extends StatefulWidget {
     required this.drama,
     required this.index,
     required this.scope,
+    required this.player,
+    required this.playbackError,
+    required this.onPlay,
+    required this.onSuspend,
     required this.onNextDrama,
     required this.onPreviousDrama,
   });
@@ -339,6 +464,14 @@ class _FeedCard extends StatefulWidget {
   final Drama drama;
   final int index;
   final CatalogRequestScope scope;
+
+  /// feed 级持有的单实例播放器，仅当前可见页非空；本卡不拥有其生命周期。
+  final FeedPlayer? player;
+
+  /// 自动播放失败的真实错误；非空时本卡退化为静态卡片态并给出重试。
+  final Object? playbackError;
+  final FeedPlayRequest onPlay;
+  final FeedSuspend onSuspend;
   final VoidCallback onNextDrama;
   final VoidCallback onPreviousDrama;
 
@@ -382,6 +515,9 @@ class _FeedCardState extends State<_FeedCard> {
         _resumeOffset = start.offset;
         _loading = false;
       });
+      // 切剧（含首屏进入）完成后自动播放 playbackStart 定位的那一集。
+      // feed 侧会校验本页仍是当前可见页，滑走了就静默丢弃。
+      widget.onPlay(widget.index, detail, start.index, start.offset);
     } on RequestCancelled {
       return;
     } catch (e) {
@@ -404,15 +540,18 @@ class _FeedCardState extends State<_FeedCard> {
       return;
     }
     setState(() => _selected = next);
+    // 集内切集后自动播放新集，从头开始（新集没有既定续播位）。
+    widget.onPlay(widget.index, _detail!, next, Duration.zero);
   }
 
-  /// 内嵌 PlayerPage 会在 widget 测试与多页 PageView 里同时实例化 media_kit
-  /// 原生播放器（见契约 §4 的降级口径），因此这里走独立播放页；切集在详情页
-  /// 由 PlayerPage 自己的 EpisodeSwipeArea 完成，feed 内只做选集与切剧。
+  /// 点卡片进独立播放页（契约保留的降级出口）。推送前先释放内嵌播放器，
+  /// 否则独立页与 feed 内嵌实例会同时各持一个 libmpv（P2 契约 §4 的根因）。
+  /// 返回后按 playbackStart(selected) 的真实续播位恢复内嵌自动播放。
   Future<void> _openPlayer() async {
     final detail = _detail;
     if (detail == null) return;
-    final offset = _selected == _resumeIndex ? _resumeOffset : Duration.zero;
+    await widget.onSuspend();
+    if (!mounted) return;
     await pushAppPage<void>(
       context,
       AppScreen.player,
@@ -420,12 +559,39 @@ class _FeedCardState extends State<_FeedCard> {
         runtime: widget.runtime,
         detail: detail,
         initialPosition: _selected,
-        initialOffset: offset,
+        initialOffset:
+            _selected == _resumeIndex ? _resumeOffset : Duration.zero,
         resumeLastEpisode: false,
       ),
     );
-    await personalLibraryFor(widget.runtime).flush();
-    if (mounted) setState(() {});
+    final library = personalLibraryFor(widget.runtime);
+    await library.flush();
+    if (!mounted) return;
+    try {
+      await library.load();
+    } catch (_) {
+      // 进度不可用就按当前集从头播放。
+    }
+    if (!mounted) return;
+    final start = library.playbackStart(detail, selected: _selected);
+    setState(() {
+      _selected = start.index;
+      _resumeIndex = start.index;
+      _resumeOffset = start.offset;
+    });
+    widget.onPlay(widget.index, detail, _selected, _resumeOffset);
+  }
+
+  /// 播放失败后的手动重试：复用本卡当前选中集，续播位与首次自动播放一致。
+  void _retryPlayback() {
+    final detail = _detail;
+    if (detail == null || detail.episodes.isEmpty) return;
+    widget.onPlay(
+      widget.index,
+      detail,
+      _selected,
+      _selected == _resumeIndex ? _resumeOffset : Duration.zero,
+    );
   }
 
   @override
@@ -451,6 +617,9 @@ class _FeedCardState extends State<_FeedCard> {
         fit: StackFit.expand,
         children: [
           Positioned.fill(child: DramaCover(drama: display)),
+          // 封面之上、遮罩与信息之下：播放中即画面，失败/滑走即回到封面。
+          if (widget.player != null)
+            Positioned.fill(child: widget.player!.view),
           const DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(
@@ -523,6 +692,37 @@ class _FeedCardState extends State<_FeedCard> {
               ],
             ),
           ),
+          if (widget.playbackError != null)
+            Positioned(
+              left: 16,
+              right: 16,
+              bottom: 72,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '自动播放失败：${widget.playbackError}',
+                    key: ValueKey(
+                      'immersive-feed-playback-error-${widget.index}',
+                    ),
+                    maxLines: 2,
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontSize: 13,
+                      shadows: [Shadow(blurRadius: 6, color: Colors.black)],
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  OutlinedButton(
+                    key: ValueKey(
+                      'immersive-feed-playback-retry-${widget.index}',
+                    ),
+                    onPressed: _retryPlayback,
+                    child: const Text('重试播放'),
+                  ),
+                ],
+              ),
+            ),
           if (_loading)
             const Center(
               key: Key('immersive-feed-card-loading'),

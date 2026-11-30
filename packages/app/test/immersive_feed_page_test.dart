@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hongguo_api/hongguo_api.dart';
 import 'package:hongguo_app/features/immersive_feed_page.dart';
+import 'package:hongguo_app/features/immersive_feed_player.dart';
 import 'package:hongguo_app/personal/personal_library.dart';
 import 'package:hongguo_app/platform/runtime.dart';
 
@@ -53,8 +54,72 @@ DramaDetail _twoEpisodes(String id, String title) => DramaDetail(
   ],
 );
 
-Widget _app(AppRuntime runtime) =>
-    MaterialApp(home: ImmersiveFeedPage(runtime: runtime));
+// ---------------------------------------------------------------------------
+// 自动播放 fake：feed 的「播放器控制」接口注入。记录创建 / 打开 / 释放时序，
+// 让 widget 测试能断言「切剧→play(正确 vid)→滑走→dispose」的单实例生命周期。
+// 生产路径（MediaKitFeedPlayer）不受这些 fake 影响。
+// ---------------------------------------------------------------------------
+
+class FakePlaybackLog {
+  final players = <FakeFeedPlayer>[];
+  final opens = <({int id, String vid, Duration offset})>[];
+  int get liveCount => players.where((p) => !p.disposed).length;
+  String? get lastVid => opens.isEmpty ? null : opens.last.vid;
+}
+
+class FakeFeedPlayer implements FeedPlayer {
+  FakeFeedPlayer(this.log, this.id) {
+    log.players.add(this);
+  }
+
+  final FakePlaybackLog log;
+  final int id;
+  Object? throwOnOpen;
+  bool disposed = false, paused = false;
+
+  @override
+  Widget get view => SizedBox.expand(key: ValueKey('feed-player-view-$id'));
+
+  @override
+  final Stream<Object> failures = const Stream.empty();
+
+  @override
+  Future<void> open(
+    String vid, {
+    Duration offset = Duration.zero,
+    bool play = true,
+  }) async {
+    if (throwOnOpen != null) throw throwOnOpen!;
+    log.opens.add((id: id, vid: vid, offset: offset));
+  }
+
+  @override
+  Future<void> pause() async => paused = true;
+
+  @override
+  Future<void> dispose() async => disposed = true;
+}
+
+FeedPlayerFactory _fakeFactory(
+  FakePlaybackLog log, {
+  Object? firstPlayerFailsWith,
+}) => (runtime) {
+  final player = FakeFeedPlayer(log, log.players.length);
+  if (firstPlayerFailsWith != null && player.id == 0) {
+    player.throwOnOpen = firstPlayerFailsWith;
+  }
+  return player;
+};
+
+Widget _app(AppRuntime runtime, {FeedPlayerFactory? playerFactory}) =>
+    MaterialApp(
+      home: ImmersiveFeedPage(
+        runtime: runtime,
+        playerFactory:
+            playerFactory ??
+            ((runtime) => FakeFeedPlayer(FakePlaybackLog(), 0)),
+      ),
+    );
 
 void main() {
   testWidgets('empty browse shows an honest empty state and does not crash', (
@@ -235,4 +300,218 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets('entering the feed auto-plays the playbackStart episode', (
+    tester,
+  ) async {
+    final catalog = _FeedCatalog([
+      CatalogPage([_drama('d1', '真剧')]),
+    ], details: {
+      'd1': _twoEpisodes('d1', '真剧'),
+    });
+    final log = FakePlaybackLog();
+    await tester.pumpWidget(
+      _app(FakeRuntime(catalog), playerFactory: _fakeFactory(log)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    // 真实 episodes 的第一集（index 7），而不是列表下标伪装。
+    expect(log.opens.map((o) => o.vid), ['d1-v7']);
+    expect(log.opens.single.offset, Duration.zero);
+    expect(log.liveCount, 1);
+    expect(find.byKey(const ValueKey('feed-player-view-0')), findsOneWidget);
+  });
+
+  testWidgets('auto-play starts at the recorded resume offset', (tester) async {
+    final catalog = _FeedCatalog([
+      CatalogPage([_drama('d1', '真剧')]),
+    ], details: {
+      'd1': _twoEpisodes('d1', '真剧'),
+    });
+    final runtime = FakeRuntime(catalog);
+    await personalLibraryFor(runtime).record(
+      WatchRecord(
+        drama: _drama('d1', '真剧'),
+        vid: 'd1-v8',
+        episode: 2,
+        positionMs: 45000,
+        durationMs: 120000,
+        updated: DateTime(2026, 11, 30),
+      ),
+    );
+    final log = FakePlaybackLog();
+    await tester.pumpWidget(
+      _app(runtime, playerFactory: _fakeFactory(log)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(log.opens.single.vid, 'd1-v8');
+    expect(log.opens.single.offset, const Duration(seconds: 45));
+  });
+
+  testWidgets(
+    'swiping to the next drama frees the old player and auto-plays the new one',
+    (tester) async {
+      final catalog = _FeedCatalog([
+        CatalogPage([_drama('d1', '剧一'), _drama('d2', '剧二')]),
+      ], details: {
+        'd1': _twoEpisodes('d1', '剧一'),
+        'd2': DramaDetail(
+          Drama(id: 'd2', title: '剧二', episodeCount: 1),
+          [Episode(vid: 'd2-v9', index: 9)],
+        ),
+      });
+      final log = FakePlaybackLog();
+      await tester.pumpWidget(
+        _app(FakeRuntime(catalog), playerFactory: _fakeFactory(log)),
+      );
+      await tester.pumpAndSettle();
+      expect(log.opens.map((o) => o.vid), ['d1-v7']);
+
+      tester.widget<PageView>(find.byType(PageView)).controller!.jumpToPage(1);
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(log.players, hasLength(2));
+      expect(log.players[0].paused, isTrue);
+      expect(log.players[0].disposed, isTrue);
+      expect(log.liveCount, 1);
+      expect(log.lastVid, 'd2-v9');
+      expect(
+        find.byKey(const ValueKey('feed-player-view-0')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('feed-player-view-1')),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'in-episode swipe reuses the same player and auto-plays the next episode',
+    (tester) async {
+      final catalog = _FeedCatalog([
+        CatalogPage([_drama('d1', '剧一')]),
+      ], details: {
+        'd1': _twoEpisodes('d1', '剧一'),
+      });
+      final log = FakePlaybackLog();
+      await tester.pumpWidget(
+        _app(FakeRuntime(catalog), playerFactory: _fakeFactory(log)),
+      );
+      await tester.pumpAndSettle();
+      expect(log.players, hasLength(1));
+
+      await tester.drag(
+        find.byKey(const Key('immersive-feed-picture-0')),
+        const Offset(0, -120),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      // 同页切集原地换源：不创建第二个播放器实例。
+      expect(log.players, hasLength(1));
+      expect(log.liveCount, 1);
+      expect(log.lastVid, 'd1-v8');
+      expect(log.opens.last.offset, Duration.zero);
+    },
+  );
+
+  testWidgets(
+    'a failed auto-play degrades to the static card, shows the real error and retries',
+    (tester) async {
+      final catalog = _FeedCatalog([
+        CatalogPage([_drama('d1', '真剧')]),
+      ], details: {
+        'd1': _twoEpisodes('d1', '真剧'),
+      });
+      final log = FakePlaybackLog();
+      await tester.pumpWidget(
+        _app(
+          FakeRuntime(catalog),
+          playerFactory: _fakeFactory(
+            log,
+            firstPlayerFailsWith: const CatalogError('上游暂时不可用'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      // 失败实例被释放，画面退回静态封面卡。
+      expect(log.players.single.disposed, isTrue);
+      expect(log.liveCount, 0);
+      expect(
+        find.byKey(const ValueKey('feed-player-view-0')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('immersive-feed-playback-error-0')),
+        findsOneWidget,
+      );
+      expect(find.textContaining('自动播放失败'), findsOneWidget);
+      expect(find.textContaining('上游暂时不可用'), findsOneWidget);
+      expect(find.byKey(const Key('immersive-feed-card-0')), findsOneWidget);
+      expect(find.textContaining('第 7 集'), findsOneWidget);
+
+      // 重试：第二个实例播放成功，错误提示消失。
+      await tester.tap(
+        find.byKey(const ValueKey('immersive-feed-playback-retry-0')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(log.players, hasLength(2));
+      expect(log.lastVid, 'd1-v7');
+      expect(
+        find.byKey(const ValueKey('immersive-feed-playback-error-0')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('feed-player-view-1')),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'swiping away and back never keeps two live players at once',
+    (tester) async {
+      final catalog = _FeedCatalog([
+        CatalogPage([_drama('d1', '剧一'), _drama('d2', '剧二')]),
+      ], details: {
+        'd1': _twoEpisodes('d1', '剧一'),
+        'd2': DramaDetail(
+          Drama(id: 'd2', title: '剧二', episodeCount: 1),
+          [Episode(vid: 'd2-v9', index: 9)],
+        ),
+      });
+      final log = FakePlaybackLog();
+      await tester.pumpWidget(
+        _app(FakeRuntime(catalog), playerFactory: _fakeFactory(log)),
+      );
+      await tester.pumpAndSettle();
+
+      final pageView = tester.widget<PageView>(find.byType(PageView));
+      pageView.controller!.jumpToPage(1);
+      await tester.pumpAndSettle();
+      expect(log.liveCount, 1);
+
+      pageView.controller!.jumpToPage(0);
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(log.players, hasLength(3));
+      expect(log.liveCount, 1);
+      expect(log.lastVid, 'd1-v7');
+      // 三个实例都只被打开过自己那部剧的第一集。
+      expect(log.opens.map((o) => o.vid).toList(), [
+        'd1-v7',
+        'd2-v9',
+        'd1-v7',
+      ]);
+    },
+  );
 }
