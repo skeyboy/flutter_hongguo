@@ -41,6 +41,7 @@ class PlaybackTransport extends StatefulWidget {
   final ControlSurface surface;
   final bool playing,
       fullscreen,
+      theater,
       busy,
       buffering,
       canPrevious,
@@ -50,7 +51,7 @@ class PlaybackTransport extends StatefulWidget {
   final int episode;
   final ValueChanged<bool> onMenuChanged;
   final VoidCallback episodes, previous, next, fullscreenToggle;
-  final VoidCallback? floating, cast;
+  final VoidCallback? floating, cast, theaterToggle;
   final String? notice, title, castDevice;
 
   /// The current source label plus the ones this episode can be fetched at; an
@@ -73,6 +74,7 @@ class PlaybackTransport extends StatefulWidget {
     required this.surface,
     required this.playing,
     required this.fullscreen,
+    this.theater = false,
     required this.busy,
     required this.episode,
     required this.onMenuChanged,
@@ -89,6 +91,7 @@ class PlaybackTransport extends StatefulWidget {
     this.onSeekBy,
     this.floating,
     this.cast,
+    this.theaterToggle,
     this.notice,
     this.title,
     this.buffering = false,
@@ -365,6 +368,17 @@ class PlaybackTransportState extends State<PlaybackTransport> {
     );
   }
 
+  /// 桌面宽控制条的剧院模式按钮。无回调时（窄桌面/触屏）不出现，和 PiP 同口径。
+  Widget _theater() {
+    if (widget.theaterToggle == null) return const SizedBox();
+    return _icon(
+      'theater-toggle',
+      widget.theater ? Icons.crop_free : Icons.aspect_ratio,
+      widget.theater ? '退出剧院模式' : '剧院模式',
+      widget.theaterToggle,
+    );
+  }
+
   Widget _fullscreen() => _icon(
     'transport-fullscreen',
     widget.fullscreen ? Icons.fullscreen_exit : Icons.fullscreen,
@@ -443,6 +457,7 @@ class PlaybackTransportState extends State<PlaybackTransport> {
       _speed(),
       if (surface != ControlSurface.mobilePortrait) _cast(),
       if (surface == ControlSurface.desktopWide) _floating(),
+      if (surface == ControlSurface.desktopWide) _theater(),
       _fullscreen(),
     ];
   }
@@ -565,7 +580,24 @@ class PlaybackTransportState extends State<PlaybackTransport> {
                     alignment: Alignment.centerLeft,
                     child: Padding(
                       padding: const EdgeInsets.only(left: 4),
-                      child: _clock(),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _clock(),
+                          if (surface == ControlSurface.desktopWide)
+                            const Padding(
+                              padding: EdgeInsets.only(left: 12),
+                              child: Text(
+                                'T 剧院 · 0–9 跳进度',
+                                key: ValueKey('transport-desktop-hint'),
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: Colors.white60,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                 Padding(

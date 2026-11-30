@@ -119,6 +119,9 @@ class _PlayerPageState extends State<PlayerPage>
   Future<void> platformUpdates = Future.value();
   bool appBackground = false, preparationInterrupted = false;
   bool fullscreen = false, menuOpen = false;
+
+  /// 剧院模式：隐藏顶栏与侧栏选集，画面铺满；与全屏互斥。
+  bool theater = false;
   bool hasPlayed = false, returnEligible = false, recommendationOpen = false;
   int _recommendationTicket = 0;
   Timer? returnTimer;
@@ -202,6 +205,7 @@ class _PlayerPageState extends State<PlayerPage>
   String? audioNotice, playbackNotice;
   late final String cachedPreference;
   bool preparing = true, autoNext = true, playing = false;
+
   /// TV 用 video_player 的 platform view，不带 media_kit_video 那种 wake lock。
   /// 只在 TV 播放期间持有屏幕锁，暂停/出错/离页即释放。
   final screenWakeLock = ScreenWakeLock();
@@ -1323,6 +1327,32 @@ class _PlayerPageState extends State<PlayerPage>
     player.seek(clamped);
   }
 
+  /// 数字键 n 跳到 n×10% 的位置（0→0% … 9→90%）。视频尚未就绪时 duration 为零，
+  /// 此时按键不做跳转，只给一条会自行消失的提示。
+  void _seekPercent(int digit) {
+    final duration = player.state.duration;
+    if (duration <= Duration.zero) {
+      _fleetingNotice('视频尚未就绪，无法跳进度');
+      return;
+    }
+    final target = Duration(
+      milliseconds: (duration.inMilliseconds * digit / 10).round(),
+    );
+    player.seek(target > duration ? duration : target);
+    compactControls.currentState?.show();
+  }
+
+  /// T 键切换剧院模式。进入前若已在全屏则先退出，保证两者互斥。
+  void _toggleTheater() {
+    if (theater) {
+      _redraw(() => theater = false);
+    } else {
+      if (fullscreen) unawaited(_setFullscreen(false));
+      _redraw(() => theater = true);
+    }
+    compactControls.currentState?.show();
+  }
+
   /// A ±10s move from anywhere: the bar's buttons, a double tap on the picture,
   /// or J/L. The picture answers with the half that moved.
   void _nudge(int seconds) {
@@ -1876,7 +1906,11 @@ class _PlayerPageState extends State<PlayerPage>
       await platformPlayback.exit(player);
     }
     if (macHost) {
-      _redraw(() => fullscreen = value);
+      _redraw(() {
+        fullscreen = value;
+        // 剧院与全屏互斥：进入全屏即退出剧院。
+        if (value) theater = false;
+      });
       try {
         await platformPlayback.setDesktopFullscreen(value);
       } on TimeoutException {
@@ -1902,7 +1936,12 @@ class _PlayerPageState extends State<PlayerPage>
         await defaultExitNativeFullscreen();
       }
     }
-    if (mounted) _redraw(() => fullscreen = value);
+    if (mounted) {
+      _redraw(() {
+        fullscreen = value;
+        if (value) theater = false;
+      });
+    }
     compactControls.currentState?.show();
   }
 
@@ -1941,6 +1980,10 @@ class _PlayerPageState extends State<PlayerPage>
     } else if (recommendationOpen) {
       _recommendationTicket++;
       _redraw(() => recommendationOpen = false);
+    } else if (theater) {
+      // Esc 在剧院模式下先退剧院，而不是退出播放器。
+      _redraw(() => theater = false);
+      compactControls.currentState?.show();
     } else if (episodeWorkspace.currentState?.visible == true) {
       episodeWorkspace.currentState?.hide();
     } else if (fullscreen) {
@@ -2188,7 +2231,8 @@ class _PlayerPageState extends State<PlayerPage>
       final chrome = CompactControls(
         key: compactControls,
         video: _touchVideo(),
-        header: _title(),
+        // 剧院模式隐藏顶栏（返回/窗口按钮），靠 T / Esc 或控制条按钮还原。
+        header: theater ? null : _title(),
         playing: playing,
         busy:
             preparing ||
@@ -2245,10 +2289,13 @@ class _PlayerPageState extends State<PlayerPage>
           onMenuChanged: (value) {
             if (mounted) _redraw(() => menuOpen = value);
           },
+          theater: theater,
+          theaterToggle: _toggleTheater,
           notice: playbackNotice ?? audioNotice,
         ),
       );
-      final picture = compact
+      // 剧院模式不挂侧栏选集，画面直接铺满；控制条仍保留以便点按退出。
+      final picture = compact || theater
           ? chrome
           : EpisodeWorkspace(
               key: episodeWorkspace,
@@ -2328,6 +2375,39 @@ class _PlayerPageState extends State<PlayerPage>
           const SingleActivator(LogicalKeyboardKey.keyF): () {
             if (!playbackHotkeysBlocked()) _setFullscreen(!fullscreen);
           },
+          const SingleActivator(LogicalKeyboardKey.keyT): () {
+            if (!playbackHotkeysBlocked()) _toggleTheater();
+          },
+          const SingleActivator(LogicalKeyboardKey.digit0): () {
+            if (!playbackHotkeysBlocked()) _seekPercent(0);
+          },
+          const SingleActivator(LogicalKeyboardKey.digit1): () {
+            if (!playbackHotkeysBlocked()) _seekPercent(1);
+          },
+          const SingleActivator(LogicalKeyboardKey.digit2): () {
+            if (!playbackHotkeysBlocked()) _seekPercent(2);
+          },
+          const SingleActivator(LogicalKeyboardKey.digit3): () {
+            if (!playbackHotkeysBlocked()) _seekPercent(3);
+          },
+          const SingleActivator(LogicalKeyboardKey.digit4): () {
+            if (!playbackHotkeysBlocked()) _seekPercent(4);
+          },
+          const SingleActivator(LogicalKeyboardKey.digit5): () {
+            if (!playbackHotkeysBlocked()) _seekPercent(5);
+          },
+          const SingleActivator(LogicalKeyboardKey.digit6): () {
+            if (!playbackHotkeysBlocked()) _seekPercent(6);
+          },
+          const SingleActivator(LogicalKeyboardKey.digit7): () {
+            if (!playbackHotkeysBlocked()) _seekPercent(7);
+          },
+          const SingleActivator(LogicalKeyboardKey.digit8): () {
+            if (!playbackHotkeysBlocked()) _seekPercent(8);
+          },
+          const SingleActivator(LogicalKeyboardKey.digit9): () {
+            if (!playbackHotkeysBlocked()) _seekPercent(9);
+          },
           // Back belongs to the topmost layer, even while its editor or button
           // owns focus. The macOS native transition handler remains unchanged.
           if (!macHost) const SingleActivator(LogicalKeyboardKey.escape): _back,
@@ -2336,7 +2416,11 @@ class _PlayerPageState extends State<PlayerPage>
           focusNode: playbackFocus,
           autofocus: true,
           child: PopScope(
-            canPop: !fullscreen && !episodeVisible && !recommendationOpen,
+            canPop:
+                !fullscreen &&
+                !theater &&
+                !episodeVisible &&
+                !recommendationOpen,
             onPopInvokedWithResult: (didPop, _) {
               if (!didPop) _back();
             },

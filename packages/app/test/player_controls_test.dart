@@ -4,6 +4,7 @@
 library;
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -119,6 +120,7 @@ Future<void> _mountBar(
   ValueChanged<String>? onQuality,
   ValueChanged<int>? onSeekBy,
   bool buffering = false,
+  bool theater = false,
 }) async {
   await tester.binding.setSurfaceSize(
     size ??
@@ -136,6 +138,7 @@ Future<void> _mountBar(
           surface: surface,
           playing: true,
           fullscreen: false,
+          theater: theater,
           busy: false,
           buffering: buffering,
           episode: 3,
@@ -152,6 +155,7 @@ Future<void> _mountBar(
           onSeekBy: onSeekBy,
           floating: () {},
           cast: () {},
+          theaterToggle: () {},
         ),
       ),
     ),
@@ -187,6 +191,22 @@ void main() {
     expect(formatTransportTime(Duration.zero), '00:00');
   });
 
+  // PlayerPage 构造时会绑定 media_kit/libmpv，widget test 里无法挂载；这里守住
+  // 快捷键表本身，行为层（T 切剧院 / 数字键跳进度）由真机走查覆盖。
+  test('播放页快捷键表含 T 剧院与 0–9 跳进度', () {
+    final source = File('lib/features/player_page.dart').readAsStringSync();
+    expect(source, contains('LogicalKeyboardKey.keyT'));
+    for (var digit = 0; digit <= 9; digit++) {
+      expect(
+        source,
+        contains('LogicalKeyboardKey.digit$digit'),
+        reason: '数字键 $digit 应在快捷键表中',
+      );
+    }
+    expect(source, contains('_seekPercent('));
+    expect(source, contains('bool theater = false'));
+  });
+
   group('clusters per surface', () {
     testWidgets('desktopWide carries the full left cluster and the settings', (
       tester,
@@ -204,6 +224,7 @@ void main() {
         'transport-speed',
         'cast-device',
         'enter-pip',
+        'theater-toggle',
         'transport-fullscreen',
         'toggle-episodes',
         'player-progress',
@@ -212,6 +233,26 @@ void main() {
       }
       expect(find.text('00:00 / 01:04'), findsOneWidget);
       expect(find.text('第 3 集 · 选集'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('transport-desktop-hint')),
+        findsOneWidget,
+      );
+      expect(find.text('T 剧院 · 0–9 跳进度'), findsOneWidget);
+      expect(find.byTooltip('剧院模式'), findsOneWidget);
+    });
+
+    testWidgets('theater button flips its tooltip while in theater', (
+      tester,
+    ) async {
+      await _mountBar(
+        tester,
+        _FakePlayer(),
+        ControlSurface.desktopWide,
+        theater: true,
+      );
+      expect(find.byKey(const ValueKey('theater-toggle')), findsOneWidget);
+      expect(find.byTooltip('退出剧院模式'), findsOneWidget);
+      expect(find.byTooltip('剧院模式'), findsNothing);
     });
 
     testWidgets('desktopNarrow folds the slider away and drops the extras', (
@@ -226,6 +267,12 @@ void main() {
       expect(find.byKey(const ValueKey('transport-previous')), findsNothing);
       expect(find.byKey(const ValueKey('transport-quality')), findsNothing);
       expect(find.byKey(const ValueKey('enter-pip')), findsNothing);
+      // 剧院模式只在宽桌面出现，窄桌面保持原有降级。
+      expect(find.byKey(const ValueKey('theater-toggle')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('transport-desktop-hint')),
+        findsNothing,
+      );
     });
 
     testWidgets('mobilePortrait is one row: play, progress, speed, episodes', (
