@@ -11,7 +11,6 @@ import '../../navigation/app_navigation.dart';
 import '../../personal/personal_library.dart';
 import '../../personal/resume_detail.dart';
 import '../../platform/runtime.dart';
-import '../local_cache_page.dart';
 import '../my_page.dart';
 import '../player_page.dart';
 import 'tv_feed_page.dart';
@@ -34,7 +33,9 @@ class _TvLibraryPageState extends State<TvLibraryPage> {
         initial: true,
         builder: (_, _) => _TvSidebarShell(runtime: widget.runtime),
         children: [
-          for (var i = 0; i < 3; i++)
+          // 首页(index 0) + 短剧/漫剧/AI 短剧(index 1/2/3) 四个内容目的地
+          // 共用 _TvGenrePage；索引 0 即首页，继续观看 Hero 由它承接。
+          for (var i = 0; i < 4; i++)
             NamedRouteDef(
               name: _sidebarRoutes[i],
               path: 'catalog-$i',
@@ -68,27 +69,19 @@ class _TvLibraryPageState extends State<TvLibraryPage> {
               ],
             ),
           NamedRouteDef(
-            name: _sidebarRoutes[3],
+            name: _sidebarRoutes[4],
             path: 'ranking',
             builder: (_, data) => _TvSidebarPane(
-              index: 3,
+              index: 4,
               args: data.argsAs<_SidebarArgs>(),
               child: TvRankingPage(
                 runtime: widget.runtime,
-                routeId: _sidebarRoutes[3],
+                routeId: _sidebarRoutes[4],
                 active: data.argsAs<_SidebarArgs>().activeRoute,
               ),
             ),
           ),
-          NamedRouteDef(
-            name: _sidebarRoutes[4],
-            path: 'local-cache',
-            builder: (_, data) => _TvSidebarPane(
-              index: 4,
-              args: data.argsAs<_SidebarArgs>(),
-              child: LocalCachePage(runtime: widget.runtime),
-            ),
-          ),
+          // 本地缓存已从一级目的地移除（MyPage 内保留 shortcut，不在此新建）。
           NamedRouteDef(
             name: _sidebarRoutes[5],
             path: 'my',
@@ -119,12 +112,14 @@ class _TvLibraryPageState extends State<TvLibraryPage> {
       Router(routerDelegate: router.delegate());
 }
 
+// 目的地真值：首页(0) / 短剧(1) / 漫剧(2) / AI 短剧(3) / 榜单(4) / 我的(5)。
+// 本地缓存已从一级移除；routeId 与 index 解耦，'TvRanking' 字符串保持不变。
 const _sidebarRoutes = [
+  'TvHome',
   'TvShortCatalog',
   'TvComicCatalog',
   'TvAiCatalog',
   'TvRanking',
-  'TvLocalCache',
   'TvMy',
 ];
 
@@ -170,7 +165,7 @@ class _TvSidebarShell extends StatefulWidget {
 }
 
 class _TvSidebarShellState extends State<_TvSidebarShell> {
-  static const labels = ['短剧', '漫剧', 'AI 短剧', '榜单', '本地缓存', '我的'];
+  static const labels = ['首页', '短剧', '漫剧', 'AI 短剧', '榜单', '我的'];
   final selected = ValueNotifier(0);
   late final activeRoute = ValueNotifier<String>(_sidebarRoutes[0]);
   final nav = List.generate(6, (i) => FocusNode(debugLabel: 'nav-$i'));
@@ -313,9 +308,9 @@ class _TvSidebarShellState extends State<_TvSidebarShell> {
                               ),
                             ),
                           ),
-                          // 分类入口：TV 的「分类」真实形态就是按内容类型分栏。
-                          // 这里把短剧/漫剧/AI 短剧三栏显性聚合到「分类」组下，
-                          // 不新增导航项，nav/panes/routes/remembered 索引全部不变。
+                          // 6 个一级目的地（首页/短剧/漫剧/AI 短剧/榜单/我的）
+                          // 顺序真值见 _sidebarRoutes；主题入口独立于 nav[]，
+                          // nav/panes/routes/remembered 仍按 index 0..5 对齐。
                           Padding(
                             padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
                             child: Text(
@@ -583,7 +578,7 @@ class _TvGenrePage extends StatefulWidget {
 
 class _TvGenrePageState extends State<_TvGenrePage> {
   static const genres = ['short_play', 'comic_series', 'ai_series'];
-  static const labels = ['短剧', '漫剧', 'AI 短剧', '榜单', '本地缓存', '我的'];
+  static const labels = ['首页', '短剧', '漫剧', 'AI 短剧', '榜单', '我的'];
   final nodes = <String, FocusNode>{};
   final themes = <String, List<CatalogFilter>>{};
   final selectedThemes = <String, String>{};
@@ -599,7 +594,8 @@ class _TvGenrePageState extends State<_TvGenrePage> {
   int get section => widget.index;
   late String lastRouteId;
   late final PersonalLibrary library;
-  String get genre => genres[section.clamp(0, 2)];
+  // 首页(0)也落在 short_play；短剧/漫剧/AI 短剧(index 1/2/3)依次映射三档题材。
+  String get genre => genres[(section - 1).clamp(0, 2)];
   String get selected => selectedThemes[genre] ?? '';
   FocusNode node(String id) =>
       nodes.putIfAbsent(id, () => FocusNode(debugLabel: id));
@@ -694,7 +690,8 @@ class _TvGenrePageState extends State<_TvGenrePage> {
     if (mounted) setState(() {});
   }
 
-  /// 首页（短剧）取历史里最近一条未完成记录；其余题材页保持基线。
+  /// 新首页(index 0)承接继续观看 Hero：取历史里最近一条未完成记录；
+  /// 短剧/漫剧/AI 短剧等内容目的地不再挂载 Hero。widget.index==0 即首页。
   WatchRecord? get heroRecord {
     if (widget.index != 0) return null;
     for (final record in library.history) {

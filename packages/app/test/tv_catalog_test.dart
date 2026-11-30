@@ -151,8 +151,9 @@ void main() {
     await t.pumpWidget(_tvApp(TvRuntime()));
     await t.pumpAndSettle();
     expect(FocusManager.instance.primaryFocus?.debugLabel, 'nav-0');
-    // 榜单已作为第 4 个目的地并入（index 3），主题入口不占导航索引。
-    final labels = ['短剧', '漫剧', 'AI 短剧', '榜单', '本地缓存', '我的'];
+    // 新 IA 6 目的地：首页(0)/短剧(1)/漫剧(2)/AI 短剧(3)/榜单(4)/我的(5)；
+    // 本地缓存从一级移除，主题入口不占导航索引。
+    final labels = ['首页', '短剧', '漫剧', 'AI 短剧', '榜单', '我的'];
     for (var i = 0; i < labels.length; i++) {
       final label = labels[i], nav = 'nav-$i';
       expect(
@@ -166,6 +167,26 @@ void main() {
         reason: '$nav -> $label',
       );
     }
+    // 首页上位（nav-0=首页），本地缓存不再是一级目的地。
+    // 只查侧栏 nav 项，避免把 MyPage 里的缓存 shortcut 误判成一级入口。
+    expect(
+      find.byWidgetPredicate(
+        (w) =>
+            w is TvFocusable &&
+            w.label == '首页' &&
+            w.focusNode?.debugLabel == 'nav-0',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.byWidgetPredicate(
+        (w) =>
+            w is TvFocusable &&
+            w.label == '本地缓存' &&
+            (w.focusNode?.debugLabel?.startsWith('nav-') ?? false),
+      ),
+      findsNothing,
+    );
     expect(find.text('上下切换栏目\n向右进入 · 向左返回'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
   });

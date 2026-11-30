@@ -33,8 +33,10 @@ void main() {
     }
 
     expect(FocusManager.instance.primaryFocus?.debugLabel, 'nav-0');
+    // 新 IA：nav-0 是首页，漫剧移到 nav-2，硬件下键需两次。
     await key(20);
-    expect(FocusManager.instance.primaryFocus?.debugLabel, 'nav-1');
+    await key(20);
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'nav-2');
     expect(catalog.calls.last.genre, 'comic_series');
     await key(22);
     await key(20);
@@ -63,7 +65,7 @@ void main() {
     final requests = catalog.calls.length;
     for (var i = 0; i < 3; i++) {
       await key(21);
-      expect(FocusManager.instance.primaryFocus?.debugLabel, 'nav-1');
+      expect(FocusManager.instance.primaryFocus?.debugLabel, 'nav-2');
       await key(22);
       expect(FocusManager.instance.primaryFocus?.debugLabel, card);
       expect(t.state(find.byType(TvGrid)), same(grid));
@@ -73,7 +75,7 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 600));
     await key(21);
     await key(20);
-    expect(FocusManager.instance.primaryFocus?.debugLabel, 'nav-2');
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'nav-3');
     expect(catalog.calls.last.genre, 'ai_series');
     await key(19);
     await key(22);
@@ -82,9 +84,9 @@ void main() {
     await key(21);
     await key(20);
     await key(20);
-    expect(FocusManager.instance.primaryFocus?.debugLabel, 'nav-3');
-    await key(20);
     expect(FocusManager.instance.primaryFocus?.debugLabel, 'nav-4');
+    await key(20);
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'nav-5');
     print('TV_SCREENSHOT=sidebar-my-route');
     await Future<void>.delayed(const Duration(milliseconds: 600));
     print(

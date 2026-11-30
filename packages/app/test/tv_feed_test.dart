@@ -7,7 +7,7 @@ import 'package:hongguo_api/hongguo_api.dart';
 import 'package:hongguo_tv/hongguo_tv.dart';
 import 'package:hongguo_app/features/tv/tv_library_page.dart';
 import 'package:hongguo_app/features/tv/tv_feed_page.dart';
-import 'package:hongguo_app/features/local_cache_page.dart';
+import 'package:hongguo_app/features/tv/tv_ranking_page.dart';
 import 'package:hongguo_app/features/my_page.dart';
 import 'package:auto_route/auto_route.dart';
 
@@ -70,7 +70,7 @@ Future<void> mount(WidgetTester t, FakeRuntime runtime) async {
 }
 
 void main() {
-  testWidgets('local cache and My are independent retained sidebar routes', (
+  testWidgets('ranking and My are independent retained sidebar routes', (
     t,
   ) async {
     final r = FakeRuntime(FeedCatalog());
@@ -82,15 +82,25 @@ void main() {
     }
 
     for (var i = 0; i < 4; i++) {
-      await key(LogicalKeyboardKey.arrowDown);
+      await key(LogicalKeyboardKey.arrowDown); // nav-0 -> nav-4 榜单
     }
-    final cache = t.state(find.byType(LocalCachePage));
+    final ranking = t.state(find.byType(TvRankingPage));
     await key(LogicalKeyboardKey.arrowDown);
     final my = t.state(find.byType(MyPage));
     await key(LogicalKeyboardKey.arrowUp);
-    expect(t.state(find.byType(LocalCachePage)), same(cache));
+    expect(t.state(find.byType(TvRankingPage)), same(ranking));
     await key(LogicalKeyboardKey.arrowDown);
     expect(t.state(find.byType(MyPage)), same(my));
+    // 本地缓存从一级移除：侧栏 nav 项里没有「本地缓存」。
+    expect(
+      find.byWidgetPredicate(
+        (w) =>
+            w is TvFocusable &&
+            w.label == '本地缓存' &&
+            (w.focusNode?.debugLabel?.startsWith('nav-') ?? false),
+      ),
+      findsNothing,
+    );
   });
   testWidgets('sidebar focus alone activates all six retained routes', (
     t,
@@ -114,15 +124,14 @@ void main() {
         ),
       );
       expect(nav.selected, isTrue);
-      if (index < 3) {
+      if (index < 4) {
+        // nav-1/2/3 = 短剧/漫剧/AI 短剧；本地缓存已不在一级。
         expect(
           c.calls.last.genre,
-          ['short_play', 'comic_series', 'ai_series'][index],
+          ['short_play', 'comic_series', 'ai_series'][index - 1],
         );
-      } else if (index == 3) {
-        expect(find.byKey(const ValueKey('tv-rank-status')), findsOneWidget);
       } else if (index == 4) {
-        expect(find.byType(LocalCachePage), findsOneWidget);
+        expect(find.byKey(const ValueKey('tv-rank-status')), findsOneWidget);
       } else {
         expect(find.byType(MyPage), findsOneWidget);
       }
@@ -149,6 +158,9 @@ void main() {
       final r = FakeRuntime(c);
       addTearDown(r.dispose);
       await mount(t, r);
+      // 新 IA：nav-0 是首页，漫剧移到 nav-2，需下移两次。
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await t.pumpAndSettle();
       await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await t.pumpAndSettle();
       expect(c.calls.last.genre, 'comic_series');
@@ -169,7 +181,7 @@ void main() {
       for (var round = 0; round < 3; round++) {
         await t.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
         await t.pumpAndSettle();
-        expect(FocusManager.instance.primaryFocus?.debugLabel, 'nav-1');
+        expect(FocusManager.instance.primaryFocus?.debugLabel, 'nav-2');
         expect(c.calls.length, calls);
         await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
         await t.pumpAndSettle();
@@ -191,7 +203,7 @@ void main() {
       await t.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
       await t.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
       await t.pumpAndSettle();
-      expect(FocusManager.instance.primaryFocus?.debugLabel, 'nav-1');
+      expect(FocusManager.instance.primaryFocus?.debugLabel, 'nav-2');
       await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
       await t.pumpAndSettle();
       expect(
@@ -408,12 +420,13 @@ void main() {
     expect(find.text('过期首屏'), findsNothing);
   });
   for (final pair in [
-    (0, 'short_play'),
-    (1, 'comic_series'),
-    (2, 'ai_series'),
+    (0, 'short_play'), // 首页
+    (1, 'short_play'), // 短剧
+    (2, 'comic_series'), // 漫剧
+    (3, 'ai_series'), // AI 短剧
   ]) {
     testWidgets(
-      '${pair.$2}: focus switches themes without confirm and reloads only final fast choice',
+      'nav-${pair.$1} ${pair.$2}: focus switches themes without confirm and reloads only final fast choice',
       (t) async {
         final c = FeedCatalog();
         final runtime = FakeRuntime(c);
