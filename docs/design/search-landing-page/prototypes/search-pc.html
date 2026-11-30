@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>红果剧场 · PC 搜索落地页原型 v1.0.0</title>
+<link rel="stylesheet" href="search-prototype.css" />
+</head>
+<body data-version="search-landing/1.0.0">
+<header class="proto-head">
+  <h1>PC 搜索落地页 · S0/S1/S2 + 空结果</h1>
+  <p>1280×800 · 键盘 Tab/Enter/ESC · hover 预览</p>
+  <span class="meta"><span data-version-label>search-landing/1.0.0</span><span>基线 848fdf8</span><span>模拟数据</span></span>
+  <span class="grow"></span>
+  <div class="meta" id="stateSeg" aria-label="页面态">
+    <button class="proto-btn" data-state="s0" aria-pressed="true">S0 入口</button>
+    <button class="proto-btn" data-state="s1" aria-pressed="false">S1 聚焦</button>
+    <button class="proto-btn" data-state="s2" aria-pressed="false">S2 结果</button>
+    <button class="proto-btn" data-state="s2e" aria-pressed="false">空结果</button>
+  </div>
+  <button class="proto-btn" id="themeBtn" aria-pressed="false">浅色</button>
+</header>
+
+<div class="pc-app" id="app">
+  <div class="pc-top">
+    <div class="pc-brand"><i>红</i> 红果剧场</div>
+    <nav class="pc-nav">
+      <button class="is-active">发现</button><button>剧场</button><button>榜单</button><button>我的</button>
+    </nav>
+    <div class="pc-search-wrap">
+      <label class="pc-search">
+        <span class="ico">⌕</span>
+        <input id="q" type="text" autocomplete="off" placeholder="搜索剧名、演员" aria-label="搜索" />
+        <button class="go" id="goBtn" type="button">搜索</button>
+      </label>
+      <div class="pc-panel" id="panel" hidden>
+        <div class="cols">
+          <div>
+            <h4>最近搜索 · 可删</h4>
+            <div id="histRows"></div>
+          </div>
+          <div>
+            <h4>热搜榜 · 导购</h4>
+            <div id="hotRows"></div>
+            <h4 style="margin-top:12px">猜你想搜</h4>
+            <div class="chips" id="guessChips"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="pc-body">
+    <!-- S0 -->
+    <section id="s0">
+      <div class="pc-crumb"><h2>发现</h2><span>首页搜索框常驻，热词轮播；右侧按钮可直接按当前词搜索</span></div>
+      <div class="pc-tabs"><button class="is-active">推荐</button><button>剧集</button><button>漫剧</button><button>演员</button></div>
+      <div class="pc-grid" id="s0Grid"></div>
+    </section>
+
+    <!-- S2 -->
+    <section id="s2" hidden>
+      <div class="pc-crumb">
+        <h2>搜索结果</h2><span id="s2Count">共 8 部短剧</span>
+        <span class="pc-query" id="s2Query">重回1990</span>
+      </div>
+      <div class="pc-tabs" id="s2Tabs">
+        <button class="is-active" data-tab="video">短剧</button><button data-tab="person">演员/导演</button>
+        <button data-tab="rank">榜单</button><button data-tab="all">综合</button>
+      </div>
+      <div class="pc-filter" id="s2Filter">
+        <button class="pill is-on">全部</button><button class="pill">年代</button><button class="pill">都市</button>
+        <button class="pill">悬疑</button><button class="pill">已完结</button><span class="spacer"></span>
+        <button class="pill">筛选 ▾</button>
+      </div>
+      <div class="pc-grid" id="s2Grid"></div>
+      <div id="s2Person" hidden style="padding:20px 0;color:var(--sub);font-size:14px"></div>
+    </section>
+
+    <!-- S2 empty -->
+    <section id="s2e" hidden>
+      <div class="pc-crumb"><h2>搜索结果</h2><span class="pc-query" id="emptyQuery">不存在的剧名xyz</span></div>
+      <div class="pc-empty">
+        <div>
+          <h3>没有找到相关短剧</h3>
+          <p>查询词已保留。试试清空、换一个词，或从猜你想搜里挑一个。</p>
+          <div class="acts"><button class="primary" id="clearBtn">清空搜索词</button><button id="backFocusBtn">换个词</button></div>
+          <div class="chips" id="emptyGuess" style="justify-content:center;margin-top:20px"></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="pc-hint"><span><kbd>Tab</kbd> 移动焦点　<kbd>Enter</kbd> 搜索　<kbd>ESC</kbd> 收起面板</span><span id="pcStatus">状态：S0 入口</span></div>
+</div>
+
+<script src="search-prototype-data.js"></script>
+<script>
+(function () {
+  const D = window.SEARCH_DEMO;
+  const $ = (s) => document.querySelector(s);
+  const app = $('#app'), q = $('#q'), panel = $('#panel');
+  const states = ['s0', 's1', 's2', 's2e'];
+  let state = 's0', focusIdx = 0;
+
+  function cover(title, badge) {
+    const c = title[0] || '剧';
+    return '<div class="cover"><div class="empty-art">' + c + '</div>' +
+      (badge ? '<span class="badge ' + (badge === '新剧' ? 'new' : badge === '红果首发' ? 'first' : 'hot') + '">' + badge + '</span>' : '') + '</div>';
+  }
+  function card(r) {
+    return '<div class="pc-card" tabindex="0">' + cover(r.title, r.badge) +
+      '<strong>' + r.title + '</strong><small>' + r.genre + ' · ' + r.eps + '</small></div>';
+  }
+  function renderGrid() {
+    $('#s0Grid').innerHTML = D.results.slice(0, 6).map(card).join('');
+    $('#s2Grid').innerHTML = D.results.slice(0, 6).map(card).join('');
+    $('#histRows').innerHTML = D.history.map(function (h) {
+      return '<div class="row"><span>⌕</span><span>' + h + '</span><button class="del" data-hist="' + h + '" aria-label="删除">✕</button></div>';
+    }).join('');
+    $('#hotRows').innerHTML = D.hotList.map(function (h) {
+      return '<div class="row"><span class="rank-num ' + (h.rank <= 3 ? 'top' : '') + '">' + h.rank + '</span><span>' + h.title + '</span>' +
+        '<span class="badge ' + (h.note === '最新上架' ? 'new' : 'hot') + '">' + (h.note || h.group) + '</span></div>';
+    }).join('');
+    $('#guessChips').innerHTML = D.guess.map(function (g) { return '<button class="pc-chip" data-word="' + g + '">' + g + '</button>'; }).join('');
+    $('#emptyGuess').innerHTML = D.guess.map(function (g) { return '<button class="pc-chip" data-word="' + g + '">' + g + '</button>'; }).join('');
+    $('#s2Person').textContent = D.people.map(function (p) { return p.name + '（' + p.note + '）'; }).join('　·　');
+  }
+  function setState(s) {
+    state = s;
+    states.forEach(function (k) { $('#' + k).hidden = k !== s; });
+    document.querySelectorAll('#stateSeg button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.state === s)); });
+    panel.hidden = s !== 's1';
+    $('#pcStatus').textContent = '状态：' + ({ s0: 'S0 入口', s1: 'S1 聚焦发现', s2: 'S2 结果', s2e: 'S2′ 空结果' })[s];
+    if (s === 's1') { q.focus(); q.placeholder = '输入关键词，联想最多 10 条'; }
+    else { q.placeholder = '搜索剧名、演员'; }
+  }
+  function search(word) {
+    if (!word) { setState('s1'); return; }
+    q.value = word; $('#s2Query').textContent = word; $('#emptyQuery').textContent = word;
+    setState(word.indexOf('xyz') >= 0 || word.indexOf('不存在') >= 0 ? 's2e' : 's2');
+  }
+  document.querySelectorAll('#stateSeg button').forEach(function (b) { b.onclick = function () { setState(b.dataset.state); }; });
+  $('#themeBtn').onclick = function () {
+    const on = app.classList.toggle('light'); this.setAttribute('aria-pressed', String(on)); this.textContent = on ? '深色' : '浅色';
+  };
+  q.addEventListener('focus', function () { setState('s1'); });
+  q.addEventListener('input', function () {
+    if (!q.value) { setState('s1'); return; }
+    panel.hidden = false;
+    const key = Object.keys(D.suggestions).find(function (k) { return q.value.indexOf(k) >= 0; });
+    const list = key ? D.suggestions[key] : D.results.slice(0, 4).map(function (r) { return r.title; });
+    $('#hotRows').innerHTML = list.map(function (s, i) {
+      return '<div class="row"><span class="rank-num">' + (i + 1) + '</span><span>' + s + '</span><span class="note-tag">联想 · 点按即搜</span></div>';
+    }).join('');
+    $('#histRows').querySelector('h4'); // no-op: keep structure
+  });
+  q.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); search(q.value.trim()); }
+    if (e.key === 'Escape') { setState('s0'); q.blur(); }
+  });
+  $('#goBtn').onclick = function () { search(q.value.trim() || '重回1990'); };
+  $('#clearBtn').onclick = function () { q.value = ''; setState('s1'); };
+  $('#backFocusBtn').onclick = function () { setState('s1'); };
+  panel.addEventListener('click', function (e) {
+    const h = e.target.closest('[data-hist]');
+    if (h) { h.remove(); return; }
+    const w = e.target.closest('[data-word]');
+    if (w) { search(w.dataset.word); return; }
+    const row = e.target.closest('.row');
+    if (row) { search(row.children[1] ? row.children[1].textContent : q.value); }
+  });
+  $('#s2Tabs').onclick = function (e) {
+    const b = e.target.closest('button'); if (!b) return;
+    this.querySelectorAll('button').forEach(function (x) { x.classList.toggle('is-active', x === b); });
+    $('#s2Grid').hidden = b.dataset.tab === 'person';
+    $('#s2Person').hidden = b.dataset.tab !== 'person';
+  };
+  $('#s2Filter').onclick = function (e) { const b = e.target.closest('.pill'); if (b) b.classList.toggle('is-on'); };
+  $('#emptyGuess').onclick = $('#guessChips').onclick = function (e) { const b = e.target.closest('[data-word]'); if (b) search(b.dataset.word); };
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && state !== 's0') setState('s0');
+    if (e.key === 'Tab') { focusIdx++; $('#pcStatus').textContent = '状态：' + state + ' · 焦点步 ' + focusIdx; }
+  });
+  renderGrid(); setState('s0');
+})();
+</script>
+</body>
+</html>

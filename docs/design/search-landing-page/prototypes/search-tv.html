@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>红果剧场 · TV 搜索落地页原型 v1.0.0</title>
+<link rel="stylesheet" href="search-prototype.css" />
+</head>
+<body data-version="search-landing/1.0.0">
+<header class="proto-head">
+  <h1>TV 搜索落地页 · S0/S1/S2 + 语音态 + 空结果</h1>
+  <p>1920×1080 · 10 英尺 UI · D-pad + 确认 + 返回</p>
+  <span class="meta"><span data-version-label>search-landing/1.0.0</span><span>基线 848fdf8</span><span>5% 安全区</span></span>
+  <span class="grow"></span>
+  <div class="meta" id="stateSeg">
+    <button class="proto-btn" data-state="s0" aria-pressed="true">S0 入口</button>
+    <button class="proto-btn" data-state="s1" aria-pressed="false">S1 搜索</button>
+    <button class="proto-btn" data-state="s1v" aria-pressed="false">S1 语音</button>
+    <button class="proto-btn" data-state="s2" aria-pressed="false">S2 结果</button>
+    <button class="proto-btn" data-state="s2e" aria-pressed="false">空结果</button>
+  </div>
+  <button class="proto-btn" id="themeBtn" aria-pressed="false">浅色</button>
+</header>
+
+<div class="tv-app" id="app">
+  <div class="tv-viewport" id="viewport">
+    <div class="tv-stage">
+      <div class="tv-top">
+        <div class="tv-logo"><i>红</i> 红果剧场</div>
+        <nav class="tv-nav" id="tvNav">
+          <button>首页</button><button>剧集</button><button>漫剧</button><button>榜单</button>
+          <button class="is-active" data-focus>搜索</button><button>我的</button>
+        </nav>
+        <div class="right">9:41　·　我的片单</div>
+      </div>
+
+      <div class="tv-main">
+        <!-- S0 -->
+        <section id="s0">
+          <div class="tv-head"><h2>今晚看什么</h2><p>顶部导航的「搜索」与 Netflix 2025 改版一致，从左侧移到易达位置</p></div>
+          <div class="tv-rail" id="s0Rail" style="margin-top:30px"></div>
+          <div class="tv-head" style="margin-top:14px"><h2 style="font-size:28px">继续观看</h2></div>
+          <div class="tv-rail" id="s0Rail2"></div>
+        </section>
+
+        <!-- S1 搜索 -->
+        <section id="s1" hidden>
+          <div class="tv-head"><h2>搜索</h2><p>第一焦点在语音 orb；热词大字 rail + 屏幕键盘 + 手机扫码兜底</p></div>
+          <div class="tv-voice tv-focus" data-focus id="tvVoice">
+            <div class="tv-orb">◉</div>
+            <div class="txt"><strong>按住语音键，说出想看的剧</strong><span>例如：我想看年代重生　·　遥控器文字输入效率低，语音是主入口</span></div>
+          </div>
+          <div class="tv-head" style="margin-top:6px"><h2 style="font-size:28px">热门搜索</h2></div>
+          <div class="tv-chips" id="tvHot"></div>
+          <div class="tv-head" style="margin-top:6px"><h2 style="font-size:28px">或用遥控器输入</h2></div>
+          <div class="tv-keyboard" id="tvKeys"></div>
+        </section>
+
+        <!-- S1 语音 -->
+        <section id="s1v" hidden>
+          <div class="tv-head"><h2>语音搜索</h2><p>示意态：语音 orb 旋转 + 波纹，结果自动上屏；实现需厂商 ASR SDK（P2，未排期）</p></div>
+          <div style="display:flex;align-items:center;gap:48px;margin-top:40px">
+            <div class="tv-orb tv-focus" data-focus style="width:170px;height:170px;flex-basis:170px;font-size:64px">◉</div>
+            <div><div style="font-size:38px;font-weight:700">正在聆听…</div><div style="font-size:24px;color:var(--sub);margin-top:14px">说「年代重生」或「悬疑但不要太恐怖」</div></div>
+          </div>
+          <div class="tv-chips" id="voiceHints" style="margin-top:34px"></div>
+        </section>
+
+        <!-- S2 -->
+        <section id="s2" hidden>
+          <div class="tv-head"><h2>“重回1990” 的搜索结果</h2><p>横向 rail × 2；焦点即预览，选中另标；竖封短剧用左封右信息横卡</p></div>
+          <div class="tv-rail" id="s2Rail1" style="margin-top:12px"></div>
+          <div class="tv-head" style="margin-top:4px"><h2 style="font-size:28px">你可能还想看</h2></div>
+          <div class="tv-rail" id="s2Rail2"></div>
+        </section>
+
+        <!-- S2′ 空结果 -->
+        <section id="s2e" hidden>
+          <div class="tv-empty">
+            <div>
+              <div class="big">⌕</div>
+              <h3>没有找到相关短剧</h3>
+              <p>试试说一个题材，或返回换个词</p>
+              <div class="acts"><button class="primary tv-focus" data-focus id="tvRetry">按语音键重试</button><button class="tv-focus" data-focus id="tvBack">返回搜索</button></div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <div class="tv-hints">
+        <div class="keys"><kbd>◀ ▲ ▼ ▶</kbd> 移动焦点　<kbd>OK</kbd> 确认　<kbd>←</kbd> 返回　<kbd>语音键</kbd> 说话</div>
+        <div class="status" id="tvStatus">状态：S0 · 焦点：搜索</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="search-prototype-data.js"></script>
+<script>
+(function () {
+  const D = window.SEARCH_DEMO, $ = (s) => document.querySelector(s);
+  const app = $('#app'), viewport = $('#viewport');
+  const order = ['s0', 's1', 's1v', 's2', 's2e'];
+  let state = 's0', focusList = [], focusIdx = 0;
+
+  function fit() {
+    const w = app.clientWidth;
+    const scale = w / 1920;
+    viewport.style.setProperty('--scale', String(scale));
+  }
+  function railCard(r) {
+    return '<div class="tv-card tv-focus" data-focus><div class="cover"><div class="empty-art">' + (r.title[0] || '剧') + '</div>' +
+      (r.badge ? '<span class="badge ' + (r.badge === '新剧' ? 'new' : r.badge === '红果首发' ? 'first' : 'hot') + '">' + r.badge + '</span>' : '') +
+      '</div><strong>' + r.title + '</strong><div class="meta">' + r.genre + ' · ' + r.eps + '</div></div>';
+  }
+  function render() {
+    $('#s0Rail').innerHTML = D.results.slice(0, 5).map(railCard).join('');
+    $('#s0Rail2').innerHTML = D.results.slice(3, 8).map(railCard).join('');
+    $('#s2Rail1').innerHTML = D.results.slice(0, 5).map(railCard).join('');
+    $('#s2Rail2').innerHTML = D.results.slice(4, 8).map(railCard).join('');
+    $('#tvHot').innerHTML = D.hotList.slice(0, 5).map((h) => '<button class="tv-chip tv-focus" data-focus data-word="' + h.title + '">' + h.title + '　<span style="font-size:15px;color:var(--muted)">' + (h.note || '') + '</span></button>').join('');
+    $('#tvKeys').innerHTML = '重回1990 重生九零 总裁夫人马甲掉了 年代 逆袭 甜宠 悬疑 都市 演员 确定 删除 扫码输入'.split(' ').map((k) => '<button class="tv-key tv-focus" data-focus data-key="' + k + '">' + k + '</button>').join('');
+    $('#voiceHints').innerHTML = D.voiceHints.map((h) => '<button class="tv-chip tv-focus" data-focus data-word="' + h + '">' + h + '</button>').join('');
+  }
+  function refreshFocus() {
+    const sec = $('#' + state);
+    focusList = Array.from(sec.querySelectorAll('[data-focus]'));
+    if (!focusList.length) { $('#tvStatus').textContent = '状态：' + state + ' · 无焦点'; return; }
+    focusIdx = Math.max(0, Math.min(focusIdx, focusList.length - 1));
+    focusList.forEach((el, i) => el.classList.toggle('is-focused', i === focusIdx));
+    const el = focusList[focusIdx];
+    $('#tvStatus').textContent = '状态：' + state + ' · 焦点：' + (el.dataset.word || el.dataset.key || el.textContent.trim().slice(0, 12));
+    el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+  function setState(s) {
+    state = s; focusIdx = 0;
+    order.forEach((k) => { $('#' + k).hidden = k !== s; });
+    document.querySelectorAll('#stateSeg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.state === s)));
+    refreshFocus();
+  }
+  document.querySelectorAll('#stateSeg button').forEach((b) => b.onclick = () => setState(b.dataset.state));
+  $('#themeBtn').onclick = function () { const on = app.classList.toggle('light'); this.setAttribute('aria-pressed', String(on)); this.textContent = on ? '深色' : '浅色'; };
+  document.addEventListener('keydown', function (e) {
+    if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].indexOf(e.key) >= 0) {
+      if (!focusList.length) return;
+      e.preventDefault();
+      const step = (e.key === 'ArrowRight' || e.key === 'ArrowDown') ? 1 : -1;
+      focusIdx = (focusIdx + step + focusList.length) % focusList.length;
+      refreshFocus();
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      if (!focusList.length) return;
+      e.preventDefault();
+      const el = focusList[focusIdx];
+      if (el.dataset.word) { setState(el.dataset.word === '重回1990' || el.dataset.word === '重生九零' ? 's2' : 's2e'); return; }
+      if (el.dataset.key === '确定') { setState('s2'); return; }
+      if (el.dataset.key === '删除') { setState('s1'); return; }
+      if (el.dataset.key === '扫码输入') { alert('手机扫码输入：P2 方向，本期不做实现'); return; }
+      if (el.id === 'tvRetry') { setState('s1v'); return; }
+      if (el.id === 'tvBack') { setState('s1'); return; }
+      if (el.classList.contains('tv-card')) { alert('打开详情：' + el.querySelector('strong').textContent); return; }
+      if (el.id === 'tvVoice') { setState('s1v'); return; }
+    } else if (e.key === 'Backspace' || e.key === 'Escape') {
+      if (state !== 's0') setState(state === 's1v' ? 's1' : 's0');
+    }
+  });
+  document.addEventListener('click', function (e) {
+    const el = e.target.closest('[data-focus]'); if (!el) return;
+    const i = focusList.indexOf(el); if (i >= 0) { focusIdx = i; refreshFocus(); }
+    if (el.dataset.word) setState(el.dataset.word === '重回1990' || el.dataset.word === '重生九零' || el.dataset.word.indexOf('重生') >= 0 ? 's2' : 's2e');
+    else if (el.dataset.key === '确定') setState('s2');
+    else if (el.id === 'tvVoice') setState('s1v');
+    else if (el.id === 'tvRetry') setState('s1v');
+    else if (el.id === 'tvBack') setState('s1');
+    else if (el.classList.contains('tv-card')) alert('打开详情：' + el.querySelector('strong').textContent);
+  });
+  window.addEventListener('resize', fit);
+  render(); fit(); setState('s0');
+})();
+</script>
+</body>
+</html>

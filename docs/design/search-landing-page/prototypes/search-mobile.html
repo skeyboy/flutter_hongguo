@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>红果短剧 · Mobile 搜索落地页原型 v1.0.0</title>
+<link rel="stylesheet" href="search-prototype.css" />
+</head>
+<body data-version="search-landing/1.0.0">
+<header class="proto-head">
+  <h1>Mobile 搜索落地页 · S0/S1/S2 + 空结果</h1>
+  <p>390×844 · 触摸 · 返回手势 · 软键盘</p>
+  <span class="meta"><span data-version-label>search-landing/1.0.0</span><span>基线 848fdf8</span><span>模拟数据</span></span>
+  <span class="grow"></span>
+  <div class="meta" id="stateSeg">
+    <button class="proto-btn" data-state="s0" aria-pressed="true">S0 入口</button>
+    <button class="proto-btn" data-state="s1" aria-pressed="false">S1 发现</button>
+    <button class="proto-btn" data-state="s1i" aria-pressed="false">S1 联想</button>
+    <button class="proto-btn" data-state="s2" aria-pressed="false">S2 结果</button>
+    <button class="proto-btn" data-state="s2e" aria-pressed="false">空结果</button>
+  </div>
+  <button class="proto-btn" id="themeBtn" aria-pressed="false">浅色</button>
+  <button class="proto-btn" id="backBtn">模拟返回</button>
+</header>
+
+<div class="workspace">
+  <div>
+    <div class="proto-head" style="padding:0 0 12px">
+      <p style="font-size:12px;line-height:1.7;max-width:390px">
+        触控目标 ≥44px；S1 是全屏发现页，键盘上方常驻语音入口；S2 短剧 tab 固定首位、支持横滑。
+      </p>
+    </div>
+  </div>
+  <div class="phone" id="phone">
+    <div class="notch" aria-hidden="true"></div>
+    <div class="m-status"><span>9:41</span><span class="right"><span>⌁</span><span>Wi-Fi</span><span>100%</span></span></div>
+
+    <div class="m-top">
+      <button class="m-back" id="mBack" aria-label="返回">‹</button>
+      <label class="m-search"><span>⌕</span><input id="q" type="search" autocomplete="off" placeholder="搜索剧名、演员" /><button class="mic" id="micBtn" aria-label="语音搜索">◉</button></label>
+    </div>
+
+    <div class="m-scroll" id="scroll">
+      <!-- S0 -->
+      <section id="s0">
+        <div class="m-sec"><h3>为你推荐</h3><div class="m-grid" id="s0Grid"></div></div>
+      </section>
+
+      <!-- S1 发现 -->
+      <section id="s1" hidden>
+        <div class="m-sec"><h3>最近搜索 <button class="clr" id="clearHist">清空</button></h3><div class="m-history" id="hist"></div></div>
+        <div class="m-sec"><h3>猜你想搜</h3><div class="m-guess" id="guess"></div></div>
+        <div class="m-sec"><h3>热搜榜 <span class="note-tag">热度上榜 / 最新上架</span></h3><div class="m-hot" id="hot"></div></div>
+      </section>
+
+      <!-- S1 联想 -->
+      <section id="s1i" hidden>
+        <div class="m-sec"><h3>搜索联想 <span class="note-tag">≤10 条 · 引导 / 纠错 / 高效</span></h3><div class="m-suggest" id="suggest"></div></div>
+      </section>
+
+      <!-- S2 结果 -->
+      <section id="s2" hidden>
+        <div class="m-tabs" id="mTabs">
+          <button class="is-active" data-tab="video">短剧</button><button data-tab="person">演员</button><button data-tab="rank">榜单</button><button data-tab="all">综合</button>
+        </div>
+        <div class="m-grid" id="s2Grid"></div>
+        <div id="s2Person" hidden style="padding:18px 0;color:var(--sub);font-size:13px"></div>
+      </section>
+
+      <!-- S2′ 空结果 -->
+      <section id="s2e" hidden>
+        <div class="m-empty">
+          <div>
+            <div class="big">⌕</div>
+            <h3>没有找到相关短剧</h3>
+            <p>查询词已保留 · 可清空、换词或从猜你想搜里挑</p>
+            <button id="mClear">清空搜索词</button>
+            <div class="m-guess" id="emptyGuess" style="justify-content:center;margin-top:18px"></div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div class="m-keyboard" id="keyboard">
+      <div class="voice" id="voiceEntry">◉　按住说话 · 语音搜剧</div>
+      <div class="keys" aria-hidden="true"><span>重</span><span>生</span><span>总</span><span>裁</span><span>离</span><span>婚</span><span>年代</span><span>逆袭</span><span>甜宠</span><span>⌫</span></div>
+    </div>
+    <div class="m-tabbar">
+      <button class="is-active"><span class="ico">⌂</span>发现</button><button><span class="ico">▦</span>剧场</button>
+      <button><span class="ico">♨</span>榜单</button><button><span class="ico">☺</span>我的</button>
+    </div>
+  </div>
+</div>
+
+<script src="search-prototype-data.js"></script>
+<script>
+(function () {
+  const D = window.SEARCH_DEMO, $ = (s) => document.querySelector(s), phone = $('#phone'), q = $('#q');
+  const order = ['s0', 's1', 's1i', 's2', 's2e'];
+  let state = 's0', hist = D.history.slice();
+
+  function cover(title, badge) {
+    return '<div class="cover"><div class="empty-art">' + (title[0] || '剧') + '</div>' +
+      (badge ? '<span class="badge ' + (badge === '新剧' ? 'new' : badge === '红果首发' ? 'first' : 'hot') + '">' + badge + '</span>' : '') + '</div>';
+  }
+  const card = (r) => '<div class="m-card">' + cover(r.title, r.badge) + '<strong>' + r.title + '</strong><small>' + r.genre + ' · ' + r.eps + '</small></div>';
+
+  function render() {
+    $('#s0Grid').innerHTML = D.results.slice(0, 6).map(card).join('');
+    $('#s2Grid').innerHTML = D.results.slice(0, 8).map(card).join('');
+    $('#s2Person').textContent = D.people.map((p) => p.name + '（' + p.note + '）').join('　·　');
+    $('#hist').innerHTML = hist.length ? hist.map((h) => '<button class="chip" data-word="' + h + '">' + h + '<span class="x" data-del="' + h + '">✕</span></button>').join('') : '<span class="note-tag">暂无历史</span>';
+    $('#guess').innerHTML = D.guess.map((g) => '<button data-word="' + g + '">' + g + '</button>').join('');
+    $('#emptyGuess').innerHTML = D.guess.slice(0, 3).map((g) => '<button data-word="' + g + '">' + g + '</button>').join('');
+    $('#hot').innerHTML = D.hotList.map((h) => '<button class="item" data-word="' + h.title + '"><span class="rank-num ' + (h.rank <= 3 ? 'top' : '') + '">' + h.rank + '</span>' +
+      '<span class="title">' + h.title + '</span><span class="badge ' + (h.note === '最新上架' ? 'new' : 'hot') + '">' + (h.note || h.group) + '</span><span class="grp">' + h.group + '</span></button>').join('');
+  }
+  function setState(s) {
+    state = s;
+    order.forEach((k) => { $('#' + k).hidden = k !== s; });
+    document.querySelectorAll('#stateSeg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.state === s)));
+    $('#keyboard').hidden = !(s === 's1' || s === 's1i');
+    $('#scroll').scrollTop = 0;
+    if (s === 's1' || s === 's1i') { q.focus(); q.placeholder = '搜索剧名、演员'; } else { q.blur(); }
+  }
+  function search(word) {
+    if (!word) { setState('s1'); return; }
+    if (hist.indexOf(word) < 0) hist.unshift(word);
+    hist = hist.slice(0, 3); render(); q.value = word;
+    setState(word.indexOf('xyz') >= 0 || word.indexOf('不存在') >= 0 ? 's2e' : 's2');
+  }
+  function back() {
+    if (state === 's1i') setState('s1');
+    else if (state === 's2' || state === 's2e' || state === 's1') setState('s0');
+  }
+  document.querySelectorAll('#stateSeg button').forEach((b) => b.onclick = () => setState(b.dataset.state));
+  $('#themeBtn').onclick = function () { const on = phone.classList.toggle('light'); this.setAttribute('aria-pressed', String(on)); this.textContent = on ? '深色' : '浅色'; };
+  q.addEventListener('focus', () => setState('s1'));
+  q.addEventListener('input', function () {
+    if (!q.value) { setState('s1'); return; }
+    setState('s1i');
+    const key = Object.keys(D.suggestions).find((k) => q.value.indexOf(k) >= 0);
+    const list = key ? D.suggestions[key] : D.results.slice(0, 5).map((r) => r.title);
+    $('#suggest').innerHTML = list.map((s) => '<button class="item" data-word="' + s + '"><span class="k">⌕</span>' + s + '<span class="note-tag" style="margin-left:auto">点按即搜</span></button>').join('');
+  });
+  q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); search(q.value.trim()); } });
+  $('#mBack').onclick = back; $('#backBtn').onclick = back;
+  $('#clearHist').onclick = (e) => { e.stopPropagation(); hist = []; render(); };
+  $('#mClear').onclick = () => { q.value = ''; setState('s1'); };
+  $('#micBtn').onclick = $('#voiceEntry').onclick = () => { alert('语音搜索原型：本期不做实现（P2，需厂商 ASR SDK 与权限评审）'); };
+  document.addEventListener('click', function (e) {
+    const del = e.target.closest('[data-del]');
+    if (del) { e.stopPropagation(); hist = hist.filter((h) => h !== del.dataset.del); render(); return; }
+    const w = e.target.closest('[data-word]');
+    if (w && !w.closest('#emptyGuess')) { e.stopPropagation(); search(w.dataset.word); }
+  });
+  $('#mTabs').onclick = function (e) {
+    const b = e.target.closest('button'); if (!b) return;
+    this.querySelectorAll('button').forEach((x) => x.classList.toggle('is-active', x === b));
+    $('#s2Grid').hidden = b.dataset.tab === 'person';
+    $('#s2Person').hidden = b.dataset.tab !== 'person';
+  };
+  render(); setState('s0');
+})();
+</script>
+</body>
+</html>

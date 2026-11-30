@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>搜索落地页三端原型 · search-landing/1.0.0</title>
+<link rel="stylesheet" href="search-prototype.css" />
+</head>
+<body data-version="search-landing/1.0.0">
+<header class="proto-head" style="max-width:1200px">
+  <h1>搜索落地页三端原型</h1>
+  <p>三态链路 S0 入口 → S1 聚焦发现 → S2 结果（含空结果）· 离线打开</p>
+  <span class="meta"><span data-version-label>search-landing/1.0.0</span><span>基线 848fdf8</span><span>2026-11-30</span></span>
+  <span class="grow"></span>
+  <a class="proto-btn" href="../research-report.md">查看调研报告</a>
+</header>
+
+<div class="idx-grid">
+  <a class="idx-card" href="search-pc.html">
+    <div class="t">PC · 1280×800</div>
+    <div class="d">顶栏常驻搜索框；S1 下拉 Overlay（历史 + 热搜 + 猜你想搜）；S2 四 tab + 筛选 + 竖封栅格。<br />键盘：Tab / Enter / ESC；hover 预览。覆盖空结果分支。</div>
+    <div class="m">search-pc.html · search-landing/1.0.0</div>
+  </a>
+  <a class="idx-card" href="search-mobile.html">
+    <div class="t">Mobile · 390×844</div>
+    <div class="d">S1 全屏发现页（历史 chips + 热搜榜 + 猜你想搜）+ 输入联想；键盘上方语音入口；S2 短剧 tab 固定首位。<br />触控目标 ≥44px，返回手势逐层退栈。</div>
+    <div class="m">search-mobile.html · search-landing/1.0.0</div>
+  </a>
+  <a class="idx-card" href="search-tv.html">
+    <div class="t">TV · 1920×1080（10 英尺）</div>
+    <div class="d">顶部导航「搜索」（Netflix 2025 方向）；S1 语音 orb 为第一焦点 + 热词大字 rail + 屏幕键盘 + 扫码兜底；S2 横向 rail 焦点即预览。<br />5% 安全区、焦点三通道、无 hover 依赖。</div>
+    <div class="m">search-tv.html · search-landing/1.0.0</div>
+  </a>
+</div>
+
+<div class="proto-head" style="max-width:1200px">
+  <p style="font-size:12px;line-height:1.8">
+    数据说明：剧名沿用项目真值白名单；热度、榜名、简介为原型示意，不代表线上真实值。<br />
+    版本管理：版本基线见 <code>../README.md</code>，变更记录见 <code>../CHANGELOG.md</code>。原型只用于评审，不代表已实现。
+  </p>
+</div>
+</body>
+</html>
