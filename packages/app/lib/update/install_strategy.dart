@@ -34,18 +34,28 @@ class InstallPlan {
 /// The note that a verified APK is still owed an install, written in the stage
 /// directory beside the file it names.
 class _PendingApk {
-  const _PendingApk({required this.path, required this.bytes});
+  const _PendingApk({required this.path, required this.bytes, this.name = ''});
 
   final String path;
   final int bytes;
 
-  Map<String, Object> toJson() => {'path': path, 'bytes': bytes};
+  /// The release asset this file was fetched for. Without it a device that
+  /// changed target -- a TV recovering from a phone APK -- would install the
+  /// stale file on the next return, long after the prompt picked the TV build.
+  /// Notes written by older builds have no name and are treated as unverified.
+  final String name;
+
+  Map<String, Object> toJson() => {'path': path, 'bytes': bytes, 'name': name};
 
   static _PendingApk? fromJson(Object? value) {
     if (value is! Map) return null;
-    final path = value['path'], bytes = value['bytes'];
+    final path = value['path'], bytes = value['bytes'], name = value['name'];
     if (path is! String || path.isEmpty || bytes is! int) return null;
-    return _PendingApk(path: path, bytes: bytes);
+    return _PendingApk(
+      path: path,
+      bytes: bytes,
+      name: name is String ? name : '',
+    );
   }
 }
 
@@ -87,7 +97,13 @@ class AndroidInstaller {
     await gateway.requestPermission();
     final marker = await _markerFile();
     await marker.writeAsString(
-      jsonEncode(_PendingApk(path: file.path, bytes: file.bytes).toJson()),
+      jsonEncode(
+        _PendingApk(
+          path: file.path,
+          bytes: file.bytes,
+          name: file.path.split(Platform.pathSeparator).last,
+        ).toJson(),
+      ),
     );
     return const InstallPlan(
       message: '需要先允许本应用安装未知应用：请在设置中打开该权限，回到应用后会自动继续安装。',
@@ -104,9 +120,18 @@ class AndroidInstaller {
   /// the settings screen, they come back without turning the switch -- and
   /// nothing on screen says the update is still waiting, because the prompt
   /// closed on the way out and the only trace was a file nobody reads.
-  Future<String?> resume() async {
+  ///
+  /// [expectedName] is the asset the device would pick right now. A note that
+  /// names another file -- or an older note that names none -- is a package from
+  /// a former target: a television that once ran the phone build must not have
+  /// that APK handed to the installer after the update target has flipped to TV.
+  Future<String?> resume({String? expectedName}) async {
     final pending = await _read();
     if (pending == null) return null;
+    if (expectedName != null && pending.name != expectedName) {
+      await _forget();
+      return '之前下载的安装包与本机不符，已丢弃；请重新点「立即更新」下载本机安装包。';
+    }
     if (!await gateway.canInstall()) {
       return '还欠着一次更新安装：本应用仍未被允许安装未知应用。在系统设置里打开该权限后回到应用会自动继续，不需要再点一次。';
     }
@@ -177,7 +202,8 @@ String _archTag() {
 /// different application ids. The install/resume plumbing is identical, so every
 /// place that asks 「is this an Android device」 must include the TV flavor.
 bool isAndroidFamily(ReleasePlatform platform) =>
-    platform == ReleasePlatform.android || platform == ReleasePlatform.androidTV;
+    platform == ReleasePlatform.android ||
+    platform == ReleasePlatform.androidTV;
 
 /// Which attachment belongs to this device, with the Android ABIs the caller
 /// read from the platform channel.
@@ -196,9 +222,7 @@ UpdateTarget currentUpdateTarget({
       'windows' => ReleasePlatform.windows,
       'macos' => ReleasePlatform.macOS,
       'linux' => ReleasePlatform.linux,
-      'android' => isTv
-          ? ReleasePlatform.androidTV
-          : ReleasePlatform.android,
+      'android' => isTv ? ReleasePlatform.androidTV : ReleasePlatform.android,
       'ios' => ReleasePlatform.iOS,
       _ => ReleasePlatform.iOS,
     },

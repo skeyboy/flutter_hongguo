@@ -130,6 +130,10 @@ class MainActivity : AudioServiceActivity() {
     // phone APK that landed on a TV box is still recognised as running on a TV
     // and can update itself back to the television build.
     private fun isTelevision(): Boolean {
+        // The flavor is authoritative for the build that is installed: some TV
+        // boxes under-report their capabilities, and a TV APK running there must
+        // still pick android-tv-<abi>.apk instead of the phone build.
+        if (packageName.endsWith(".tv")) return true
         val pm = packageManager
         return pm.hasSystemFeature(PackageManager.FEATURE_LEANBACK) ||
             pm.hasSystemFeature(PackageManager.FEATURE_TELEVISION) ||

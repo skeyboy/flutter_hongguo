@@ -141,9 +141,9 @@ class UpdateController extends ChangeNotifier with WidgetsBindingObserver {
     bool Function()? isTv,
     Future<bool> Function()? probeTvDevice,
     this.handoff = _handOffDefault,
-  })  : isTv = isTv ?? (() => tvBuild),
-        probeTvDevice = probeTvDevice ?? AndroidUpdate.isTvDevice,
-        feed = ReleaseFeed(dio: dio, repository: AppRelease.repository);
+  }) : isTv = isTv ?? (() => tvBuild),
+       probeTvDevice = probeTvDevice ?? AndroidUpdate.isTvDevice,
+       feed = ReleaseFeed(dio: dio, repository: AppRelease.repository);
 
   static Future<void> _leaveProcess() async {
     // `flutter test` sets FLUTTER_TEST in the runner's environment; a suite on
@@ -180,7 +180,8 @@ class UpdateController extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Whether this platform can be given an installer at all.
   bool get canInstall =>
-      offer != null && currentUpdateTarget(isTv: effectiveIsTv).hasInstallableAsset;
+      offer != null &&
+      currentUpdateTarget(isTv: effectiveIsTv).hasInstallableAsset;
 
   /// Whether the line under the buttons is worth reading: a transfer running, a
   /// package waiting to be installed, or a debt still unpaid. Each of those can
@@ -234,13 +235,18 @@ class UpdateController extends ChangeNotifier with WidgetsBindingObserver {
     if (!isAndroidFamily(currentUpdateTarget(isTv: effectiveIsTv).platform)) {
       return;
     }
+    // A note left by a former target is not a debt this device owes: resolve the
+    // asset the same way the 立即更新 button would before paying any note.
+    final release = offer;
+    final expectedName = release == null
+        ? null
+        : (await _targetForDevice()).installer(release)?.name ?? '';
     final hadDebt = await _android.hasOwedInstall();
-    final word = await _android.resume();
+    final word = await _android.resume(expectedName: expectedName);
     installOwed = await _android.hasOwedInstall();
     if (hadDebt && !installOwed) {
       // The debt is paid, so the package it named is spent: a note left behind
       // would ask this viewer to install the release they just installed.
-      final release = offer;
       if (release != null) await _journal.drop(release.tag);
       installReady = false;
     }
@@ -410,7 +416,7 @@ class UpdateController extends ChangeNotifier with WidgetsBindingObserver {
     // repeats one, costs nothing. Only the lane that journals files can answer it,
     // and the desktop handoff needs no note at all.
     var file = _transfers.usesSystemLane
-        ? await _transfers.settle(release.tag)
+        ? await _transfers.settle(release.tag, asset: asset)
         : null;
     if (file == null) {
       if (_transfers.usesSystemLane) {
@@ -524,7 +530,12 @@ class UpdateController extends ChangeNotifier with WidgetsBindingObserver {
         installReady) {
       return;
     }
-    final file = await _transfers.settle(release.tag);
+    // A package cached under this tag must still be the file this device would
+    // pick now: a TV that used to run the phone APK may have bytes for the old
+    // target on disk, and they must never come back as 立即安装.
+    final asset = (await _targetForDevice()).installer(release);
+    if (asset == null) return;
+    final file = await _transfers.settle(release.tag, asset: asset);
     if (file != null) {
       installReady = true;
       message = '新版本 ${release.tag} 已下载完成，是否安装？';

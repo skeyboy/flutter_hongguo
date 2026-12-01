@@ -373,9 +373,13 @@ void main() {
           taskId: 'task-away',
         ),
       );
-      expect(await lane.settle('v9.9.9'), isNull, reason: 'not on disk yet');
+      expect(
+        await lane.settle('v9.9.9', asset: fixtureAsset()),
+        isNull,
+        reason: 'not on disk yet',
+      );
       await writeStaged();
-      final settled = await lane.settle('v9.9.9');
+      final settled = await lane.settle('v9.9.9', asset: fixtureAsset());
       expect(settled?.path, staged().path);
       expect(settled?.reused, isTrue);
       expect((await journal.forTag('v9.9.9'))?.stage, UpdatePackageStage.ready);
@@ -386,10 +390,39 @@ void main() {
       expect(transport.asked, isEmpty);
     });
 
+    test('a phone package cached for this tag is not reused by a TV', () async {
+      // A TV recovering from a phone APK keeps the same release tag. The note
+      // alone cannot tell which device chose those bytes; the asset can.
+      await writeStaged(name: fixtureApkName);
+      await journal.put(
+        UpdatePackageRecord(
+          tag: 'v9.9.9',
+          name: fixtureApkName,
+          path: staged().path,
+          downloadUrl: fixtureDownloadUrl,
+          bytes: fixturePayload.length,
+          sha256: fixtureDigest,
+          stage: UpdatePackageStage.ready,
+        ),
+      );
+      const tvName = 'Hongguo-9.9.9-android-tv-arm64-v8a.apk';
+      final tvAsset = fixtureAsset(
+        name: tvName,
+        downloadUrl: 'https://github.com/o/r/releases/download/v9.9.9/$tvName',
+      );
+      expect(await lane.settle('v9.9.9', asset: tvAsset), isNull);
+      expect(await journal.forTag('v9.9.9'), isNull);
+      expect(staged().existsSync(), isFalse);
+      // The next press is free to fetch the file this device actually needs.
+      await lane.fetch(tvAsset, fixtureRelease(names: const [tvName]));
+      expect(engine.started, hasLength(1));
+      expect(engine.started.single.filename, tvName);
+    });
+
     test('a ready note whose file is gone is not promised again', () async {
       await lane.fetch(fixtureAsset(), fixtureRelease());
       staged().deleteSync();
-      expect(await lane.settle('v9.9.9'), isNull);
+      expect(await lane.settle('v9.9.9', asset: fixtureAsset()), isNull);
       expect(await journal.forTag('v9.9.9'), isNull);
     });
 
@@ -408,7 +441,7 @@ void main() {
         ),
       );
       expect(await lane.isTransferring('v9.9.9'), isTrue);
-      expect(await lane.settle('v9.9.9'), isNull);
+      expect(await lane.settle('v9.9.9', asset: fixtureAsset()), isNull);
       // The bytes are legitimately not there yet, so a transfer the system still
       // owns keeps its note: dropping it would be a promise to re-download.
       expect((await journal.forTag('v9.9.9'))?.taskId, 'held-task');

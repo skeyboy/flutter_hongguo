@@ -179,6 +179,40 @@ void main() {
     expect(plugins.sessions, [apk.path]);
   });
 
+  test('an owed package from a former target is dropped, not installed', () async {
+    // The TV self-heal can leave a phone APK owed under the same release. When
+    // the device would now pick the TV build, paying that old note would put the
+    // wrong file back on the television.
+    await installer.install(apk);
+    plugins.granted = true;
+    plugins.calls.clear();
+    final word = await relaunched().resume(
+      expectedName: 'Hongguo-9.9.9-android-tv-arm64-v8a.apk',
+    );
+    expect(word, contains('与本机不符'));
+    expect(plugins.sessions, isEmpty);
+    expect(note.existsSync(), isFalse);
+    expect(await relaunched().hasOwedInstall(), isFalse);
+  });
+
+  test(
+    'a note from an older build cannot pay itself on a new target',
+    () async {
+      note.writeAsStringSync(
+        jsonEncode({'path': apk.path, 'bytes': apk.bytes}),
+      );
+      plugins.granted = true;
+      // The name matches the file on disk; only the note's missing identity
+      // makes it unsafe to pay after a target change.
+      final word = await installer.resume(
+        expectedName: 'Hongguo-9.9.9-android-arm64-v8a.apk',
+      );
+      expect(word, contains('与本机不符'));
+      expect(plugins.sessions, isEmpty);
+      expect(note.existsSync(), isFalse);
+    },
+  );
+
   test(
     'a launch after the settings screen installs without a second press',
     () async {

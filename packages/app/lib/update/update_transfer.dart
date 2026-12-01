@@ -459,14 +459,28 @@ class UpdateTransferLane {
     return DownloadedRelease(path: path, bytes: asset.bytes, sha256: expected);
   }
 
-  /// A package this device already holds for [tag], checked now.
+  /// A package this device already holds for [tag] **and [asset]**, checked now.
   ///
   /// This is how a download that finished while the app was away becomes a
   /// question instead of a mystery: the note says which release the bytes are
   /// for, and the digest says they arrived whole.
-  Future<DownloadedRelease?> settle(String tag) async {
+  ///
+  /// The tag is not enough. A television that once fetched the phone APK keeps
+  /// that file under the same release tag; after the device probe flips the
+  /// target to the TV build, reusing it by tag alone would hand the old phone
+  /// package to the installer forever. The asset's download URL is the identity
+  /// of the file this device actually chose, so a mismatch drops the stale bytes
+  /// and lets the caller download the right one.
+  Future<DownloadedRelease?> settle(
+    String tag, {
+    required ReleaseAsset asset,
+  }) async {
     final record = await journal.forTag(tag);
     if (record == null) return null;
+    if (record.downloadUrl != asset.downloadUrl) {
+      await journal.drop(tag);
+      return null;
+    }
     final intact = await ReleaseDownloader.verify(
       record.path,
       record.sha256,
