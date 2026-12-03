@@ -17,10 +17,16 @@ import 'network_retry.dart';
 /// the same request answer with a real payload.
 class PlaybackDevice {
   final String deviceId, iid, cdid;
+
+  /// Opaque device tag handed out by registration (`klink_egdi`). Empty when
+  /// the endpoint did not send one -- an empty value must not be written into
+  /// the signed playback query.
+  final String egdi;
   const PlaybackDevice({
     required this.deviceId,
     required this.iid,
     required this.cdid,
+    this.egdi = '',
   });
 }
 
@@ -322,7 +328,21 @@ class PlaybackDeviceRegistry {
     if (deviceId.isEmpty || iid.isEmpty) {
       throw const IncompleteCatalogResponse('播放设备注册失败，请稍后重试');
     }
-    return PlaybackDevice(deviceId: deviceId, iid: iid, cdid: cdid);
+    // Mirrors Android `responseEgdi`: the tag is usually top-level, but some
+    // responses wrap it in `data`. The field is optional, so an absent one is
+    // simply an empty tag rather than a failed registration.
+    Object? egdiValue = data['klink_egdi'];
+    if (egdiValue == null || egdiValue == '') {
+      final nested = data['data'];
+      if (nested is Map) egdiValue = nested['klink_egdi'];
+    }
+    final egdi = egdiValue is String ? egdiValue.trim() : '';
+    return PlaybackDevice(
+      deviceId: deviceId,
+      iid: iid,
+      cdid: cdid,
+      egdi: egdi,
+    );
   }
 }
 

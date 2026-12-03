@@ -1,13 +1,13 @@
 # Hongguo $VERSION 发布日志
 
 ## 修改了什么
-- Android TV 更新链路统一按「目标附件」校验身份：后台下载记录与欠装记录都带上安装包的下载 URL / 文件名，不再只按版本 tag 复用磁盘旧包。
-- TV 端电视识别把 `.tv` 包名后缀作为权威信号，覆盖低报 leanback / television 能力的电视盒子；硬件能力检测继续用于手机包误装 TV 后的自愈。
+- 对齐 reference（hongguo-android / hongguo-web）的播放设备身份协议：匿名注册响应里的 `klink_egdi` 现在会从身份对象一路带到 v5 播放请求。
+- 播放 query 的构造逻辑不变——只在设备上确实下发了 `klink_egdi` 时附加该字段，空值保持原样。
 
 ## 修复了什么
-- 修复 Android TV 端更新可能下载并安装其它平台安装包的问题。根因是同一版本 tag 下已缓存的手机 APK 会被 TV 再次复用；现发现附件 URL 不匹配立即删除旧包与记录，改为下载正确的 `android-tv-<abi>.apk`。
-- 修复欠装记录只记文件路径、不记包名，旧目标的安装包可能在下次启动被交给系统安装器的问题；现在兑付前会与当前目标附件比对，旧版无名记录直接丢弃并提示重新下载。
+- 修复播放请求始终缺少 `klink_egdi` 导致的取源失败（reference 明确：缺该字段时上游会返回 HTTP 200 + 空 body，观众看到"暂时取不到播放信息"）。此前签名器已支持该参数，但注册身份不解析、调用点不传递，字段永远为空。
+- 兼容响应把 `klink_egdi` 包在 `data` 层的情况（`responseEgdi` 语义）；缺失或非字符串一律视为空标签，不影响注册成功。
 
 ## 增加了什么
-- 新增 3 条回归测试：手机包不被 TV 复用、旧目标欠装包被丢弃、旧版无名欠装记录不兑付。
-- TV 模拟器端到端验证：TV flavor 选中 `Hongguo-$VERSION-android-tv-arm64-v8a.apk`，下载文件 SHA256 与官方校验值一致；mobile flavor 在 TV 设备上预置的手机包缓存会被自动清理并改下 TV 包。
+- 新增回归测试：注册响应顶层 / `data` 包裹的 `klink_egdi` 正确提取与 trim；非字符串降级为空；player/v1 与 video_tab 两条 v5 请求都把 egdi 签进 query，空值与改前逐字节一致（防止签名串被污染）。
+- 协议对齐依据与已核对项记录：`docs/contracts/reference-playback-codec-sync.md`（含 field21=312、29 字段 device query、branch 抖动、CENC/BVC2 等已对齐项清单）。

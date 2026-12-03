@@ -209,6 +209,73 @@ class PlayerAnswerAdapter implements HttpClientAdapter {
   void close({bool force = false}) {}
 }
 
+/// 按 v5 路由的路径分别应答，并留下每个 [RequestOptions] 以便断言签出的
+/// URL query。player / video_tab 是否给出答案分别由开关控制，让测试能把某
+/// 一条路由单独推到线上（另一条先返回 null，交给下一条救场）。不用 method
+/// 区分是因为 appMultiV1 与 v5 player 同为 POST，只有路径不同。
+class V5EgdiAdapter implements HttpClientAdapter {
+  V5EgdiAdapter({this.player = false, this.videoTab = false});
+  final bool player;
+  final bool videoTab;
+  final List<RequestOptions> requests = [];
+
+  static String _model() => jsonEncode({'video_list': [row(720)]});
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    requests.add(options);
+    final path = options.uri.path;
+    if (path.contains('/player/v1')) {
+      return ResponseBody.fromString(
+        jsonEncode({
+          'code': 0,
+          'data': player
+              ? {'1004': {'123': {'video_model': _model()}}}
+              : <String, Object?>{},
+        }),
+        200,
+      );
+    }
+    if (path.contains('/video_tab/')) {
+      return ResponseBody.fromString(
+        jsonEncode({
+          'code': 0,
+          'data': videoTab
+              ? {'video_model_data': {'123': {'video_model': _model()}}}
+              : <String, Object?>{},
+        }),
+        200,
+      );
+    }
+    // 其余路由不给答案，保证先命中正在测的那条 v5 路由。
+    return ResponseBody.fromString(
+      jsonEncode({'code': 0, 'data': <String, Object?>{}}),
+      200,
+    );
+  }
+
+  RequestOptions get v5Player => requests.firstWhere(
+    (options) => options.uri.path.contains('/player/v1'),
+  );
+  RequestOptions get v5Tab => requests.firstWhere(
+    (options) => options.uri.path.contains('/video_tab/'),
+  );
+
+  @override
+  void close({bool force = false}) {}
+}
+
+class _FixedIdentity extends PlaybackDeviceRegistry {
+  _FixedIdentity(this.identity) : super(dio: Dio());
+  final PlaybackDevice identity;
+  @override
+  Future<PlaybackDevice> get({CancelToken? cancelToken}) async => identity;
+}
+
 Map<String, dynamic> row(int px) => {
   'codec_type': 'h264',
   'definition': '${px}p',
@@ -815,5 +882,99 @@ void main() {
     // Only the player's own UA: the fallback keeps the configured one.
     expect(adapter.requests[1].headers['User-Agent'], 'updated-agent');
     dio.close();
+  });
+  VideoModelClient v5Model(
+    Dio dio, {
+    required PlaybackDevice device,
+    V5PlaybackRequestBuilder? v5Builder,
+  }) => VideoModelClient(
+    dio: dio,
+    useWebSource: false,
+    useLegacySource: false,
+    builder: VideoRequestBuilder(
+      protocol: const AppSettings(playbackRouteSet: PlaybackRouteSet.extended),
+    ),
+    devices: _FixedIdentity(device),
+    v5Builder: v5Builder,
+    retry: NetworkRetry(wait: (_) async {}),
+  );
+  test('v5 player 把注册身份的 egdi 签进 player/v1 query', () async {
+    final adapter = V5EgdiAdapter(player: true);
+    final dio = Dio()..httpClientAdapter = adapter;
+    addTearDown(dio.close);
+    final client = v5Model(
+      dio,
+      device: const PlaybackDevice(
+        deviceId: '7661622467441478681',
+        iid: '3912088544850522',
+        cdid: 'fixed-cdid',
+        egdi: 'test-egdi-value',
+      ),
+    );
+    final track = await client.fetchTrack('123');
+    expect(track.url.toString(), 'https://a.qznovelvod.com/720.mp4');
+    final request = adapter.v5Player;
+    expect(request.uri.queryParameters['klink_egdi'], 'test-egdi-value');
+    expect(request.uri.toString(), contains('klink_egdi=test-egdi-value'));
+  });
+  test('v5 player 在 egdi 为空时不写 klink_egdi，签名字节与旧调用一致', () async {
+    final v5 = V5PlaybackRequestBuilder(clockMillis: () => 1700000000123);
+    final adapter = V5EgdiAdapter(player: true);
+    final dio = Dio()..httpClientAdapter = adapter;
+    addTearDown(dio.close);
+    final client = v5Model(
+      dio,
+      device: const PlaybackDevice(
+        deviceId: '7661622467441478681',
+        iid: '3912088544850522',
+        cdid: 'fixed-cdid',
+        egdi: '',
+      ),
+      v5Builder: v5,
+    );
+    final track = await client.fetchTrack('123');
+    expect(track.url.toString(), 'https://a.qznovelvod.com/720.mp4');
+    final url = adapter.v5Player.uri.toString();
+    expect(url.contains('klink_egdi'), isFalse);
+    expect(
+      adapter.v5Player.uri.queryParameters.containsKey('klink_egdi'),
+      isFalse,
+    );
+    // 与改前"不传 egdi"的调用逐字节比对，证明空值没有污染签名串。
+    final baseline = V5PlaybackRequestBuilder(
+      clockMillis: () => 1700000000123,
+    ).player(
+      '123',
+      deviceId: '7661622467441478681',
+      iid: '3912088544850522',
+      cdid: 'fixed-cdid',
+    ).url;
+    expect(url, Uri.parse(baseline).toString());
+  });
+  test('v5 video_tab 同样把 egdi 签进 GET query，空值不写', () async {
+    Future<String> tabUrl(String egdi) async {
+      final adapter = V5EgdiAdapter(videoTab: true);
+      final dio = Dio()..httpClientAdapter = adapter;
+      final client = v5Model(
+        dio,
+        device: PlaybackDevice(
+          deviceId: '7661622467441478681',
+          iid: '3912088544850522',
+          cdid: 'fixed-cdid',
+          egdi: egdi,
+        ),
+      );
+      final track = await client.fetchTrack('123');
+      expect(track.url.toString(), 'https://a.qznovelvod.com/720.mp4');
+      final url = adapter.v5Tab.uri.toString();
+      dio.close();
+      return url;
+    }
+
+    final withEgdi = await tabUrl('tab-egdi-value');
+    expect(withEgdi, contains('klink_egdi=tab-egdi-value'));
+    expect(Uri.parse(withEgdi).queryParameters['klink_egdi'], 'tab-egdi-value');
+    final empty = await tabUrl('');
+    expect(empty.contains('klink_egdi'), isFalse);
   });
 }

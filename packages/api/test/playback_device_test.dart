@@ -168,6 +168,50 @@ void main() {
     expect(device.iid, '3912088544850522');
     // The response's cdid is not trusted; the one this process generated is kept.
     expect(device.cdid, 'uuid-1');
+    // The pinned vector predates klink_egdi; a missing tag is an empty tag.
+    expect(device.egdi, '');
+  });
+
+  /// A registrant response with the two identity strings, optionally carrying
+  /// the opaque tag at the top level or wrapped in `data`.
+  Map<String, Object> registerResponse({
+    Object? egdi,
+    Map<String, Object>? data,
+  }) =>
+      {
+        'code': 0,
+        'device_id_str': '7661622467441478681',
+        'install_id_str': '3912088544850522',
+        'klink_egdi': ?egdi,
+        'data': ?data,
+      };
+
+  test('a top-level klink_egdi is trimmed and kept', () {
+    final device = PlaybackDeviceRegistry.parseDevice(
+      jsonEncode(registerResponse(egdi: '  abc123  ')),
+      'uuid-1',
+    );
+    expect(device.egdi, 'abc123');
+    expect(device.deviceId, '7661622467441478681');
+    expect(device.iid, '3912088544850522');
+  });
+  test('a klink_egdi wrapped in data is read when the top level is empty', () {
+    final device = PlaybackDeviceRegistry.parseDevice(
+      jsonEncode(registerResponse(data: {'klink_egdi': 'xyz'})),
+      'uuid-1',
+    );
+    expect(device.egdi, 'xyz');
+  });
+  test('a non-string or empty klink_egdi is an empty tag, not a failure', () {
+    for (final value in <Object>[123, '', <String>[], {'bad': 'shape'}]) {
+      final device = PlaybackDeviceRegistry.parseDevice(
+        jsonEncode(registerResponse(egdi: value)),
+        'uuid-1',
+      );
+      expect(device.egdi, '', reason: 'unusable tag: ${jsonEncode(value)}');
+      expect(device.deviceId, '7661622467441478681');
+      expect(device.iid, '3912088544850522');
+    }
   });
   test('the registration posts the sealed envelope, and the next ask registers again', () async {
     final adapter = RegisterAdapter(responseText);

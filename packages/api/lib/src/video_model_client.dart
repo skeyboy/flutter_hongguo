@@ -667,6 +667,7 @@ class VideoModelClient {
         deviceId: identity.deviceId,
         iid: identity.iid,
         cdid: identity.cdid,
+        egdi: identity.egdi,
       );
       final response = await budget.transport(
         () => dio.fetch<String>(
@@ -740,6 +741,7 @@ class VideoModelClient {
         deviceId: identity.deviceId,
         iid: identity.iid,
         cdid: identity.cdid,
+        egdi: identity.egdi,
       );
       final response = await budget.transport(
         () => dio.fetch<String>(
