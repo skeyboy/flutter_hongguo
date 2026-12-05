@@ -27,14 +27,48 @@ void main() {
     ]);
   });
 
-  test('扩展路由集包含 v5、老单集与换主机，且只暴露路由 ID', () {
+  test('扩展路由集为单集优先顺序，webFirst 与 app-first 只移动官网层', () {
+    final webFirst = playbackRoutes(
+      webFirst: true,
+      set: PlaybackRouteSet.extended,
+    );
+    expect(webFirst.map((r) => r.id).toList(), [
+      PlaybackRouteId.webPublic,
+      PlaybackRouteId.appVideoTabV5,
+      PlaybackRouteId.appSingleV1,
+      PlaybackRouteId.appPlayerV5,
+      PlaybackRouteId.legacyPreload,
+      PlaybackRouteId.appMultiV1,
+      PlaybackRouteId.appMultiV1Hl,
+      PlaybackRouteId.webAnonymous,
+    ]);
+    final appFirst = playbackRoutes(
+      webFirst: false,
+      set: PlaybackRouteSet.extended,
+    );
+    expect(appFirst.map((r) => r.id).toList(), [
+      PlaybackRouteId.appVideoTabV5,
+      PlaybackRouteId.appSingleV1,
+      PlaybackRouteId.appPlayerV5,
+      PlaybackRouteId.legacyPreload,
+      PlaybackRouteId.appMultiV1,
+      PlaybackRouteId.appMultiV1Hl,
+      PlaybackRouteId.webPublic,
+      PlaybackRouteId.webAnonymous,
+    ]);
+    final alt = webFirst.singleWhere((r) => r.id == PlaybackRouteId.appMultiV1Hl);
+    expect(alt.host, 'api5-normal-hl.fqnovel.com');
+    expect(webFirst.every((r) => r.toString() == r.id.label), isTrue);
+  });
+
+  test('扩展路由集只暴露路由 ID 与换主机标记', () {
     final routes = playbackRoutes(
       webFirst: true,
       set: PlaybackRouteSet.extended,
     );
     expect(routes, hasLength(8));
     expect(
-      routes.map((r) => r.id).toList(),
+      routes.map((r) => r.id).toSet(),
       containsAll(<PlaybackRouteId>[
         PlaybackRouteId.appVideoTabV5,
         PlaybackRouteId.appPlayerV5,
@@ -43,9 +77,6 @@ void main() {
         PlaybackRouteId.webAnonymous,
       ]),
     );
-    final alt = routes.singleWhere((r) => r.id == PlaybackRouteId.appMultiV1Hl);
-    expect(alt.host, 'api5-normal-hl.fqnovel.com');
-    expect(routes.every((r) => r.toString() == r.id.label), isTrue);
   });
 
   test('换主机会重新签名，绝不复用旧签名头', () {

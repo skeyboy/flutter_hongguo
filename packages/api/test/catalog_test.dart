@@ -261,11 +261,16 @@ void main() {
       hasLength(1),
     );
   });
-  test('App errors fall back to awaited website episodes', () async {
+  test('App 分集失败时直接抛错，不再用官网页伪装成功', () async {
     adapter.failDetail = true;
-    final detail = await client.detail('7661622467441478681');
-    expect(detail.drama.title, '回退剧名');
-    expect(detail.episodes, hasLength(2));
+    await expectLater(
+      client.detail('7661622467441478681'),
+      throwsA(isA<CatalogError>()),
+    );
+    expect(
+      adapter.requests.where((r) => r.path.contains('hongguoduanju.com')),
+      isEmpty,
+    );
   });
   test('HTML scanner respects brackets and escaped quotes inside strings', () {
     final html = jsonEncode({
@@ -332,28 +337,34 @@ void main() {
 
   group('详情取源策略', () {
     const id = '7661622467441478681';
-    CatalogClient appFirst({
-      void Function(String, String, String)? onFallback,
-    }) => CatalogClient(
+    CatalogClient appFirst() => CatalogClient(
       dio: dio,
       deviceId: '1234567890123456',
       protocol: const AppSettings(
         detailSourceOrder: DetailSourceOrder.appFirst,
       ),
-      onDetailFallback: onFallback,
     );
 
-    test('默认仍是官网优先，不请求 App 分集接口', () async {
+    test('分集只来自 App 接口，官网页不再参与详情获取', () async {
       final detail = await client.detail(id);
-      expect(detail.drama.title, '回退剧名');
+      expect(detail.drama.title, '测试剧名');
       expect(
-        adapter.requests.where((r) => r.path.contains('multi_video_detail')),
+        adapter.requests.where((r) => r.path.contains('hongguoduanju.com')),
         isEmpty,
+      );
+      final app = await appFirst().detail(id);
+      expect(app.drama.title, '测试剧名');
+      expect(
+        adapter.requests
+            .where((r) => r.path.contains('multi_video_detail'))
+            .length,
+        greaterThanOrEqualTo(1),
       );
     });
 
-    test('appFirst 先打 App 接口，成功时不请求官网', () async {
-      final detail = await appFirst().detail(id);
+    test('appFirst 成功时不请求官网，第二次读取走缓存', () async {
+      final catalog = appFirst();
+      final detail = await catalog.detail(id);
       expect(detail.drama.title, '测试剧名');
       expect(
         adapter.requests.where((r) => r.path.contains('multi_video_detail')),
@@ -363,27 +374,21 @@ void main() {
         adapter.requests.where((r) => r.path.contains('hongguoduanju.com')),
         isEmpty,
       );
-    });
-
-    test('appFirst 下 App 失败回落官网，诊断只记录分类', () async {
-      adapter.failDetail = true;
-      final fallbacks = <List<String>>[];
-      final detail = await appFirst(
-        onFallback: (a, b, c) => fallbacks.add([a, b, c]),
-      ).detail(id);
-      expect(detail.drama.title, '回退剧名');
-      expect(fallbacks, hasLength(1));
-      expect(fallbacks.single[0], 'appDetail');
-      expect(fallbacks.single[1], 'webDetailRace');
-      expect(fallbacks.single[2], 'risk-control');
+      expect(
+        identical(await catalog.detail(id), detail),
+        isTrue,
+      );
+      expect(
+        adapter.requests.where((r) => r.path.contains('multi_video_detail')),
+        hasLength(1),
+      );
     });
 
     test('切换策略后不复用另一顺序的缓存', () async {
-      final web = await client.detail(id);
-      expect(web.drama.title, '回退剧名');
-      final app = await appFirst().detail(id);
-      expect(app.drama.title, '测试剧名');
-      expect(app, isNot(same(web)));
+      final first = await client.detail(id);
+      final second = await appFirst().detail(id);
+      expect(second.drama.title, '测试剧名');
+      expect(second, isNot(same(first)));
     });
   });
 

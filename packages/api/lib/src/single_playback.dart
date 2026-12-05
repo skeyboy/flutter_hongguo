@@ -1,101 +1,110 @@
-// Legacy single-episode request construction, mirroring hongguo-android
-// AppSource.singleUrl / singleBody / fetchSingle (GPL-3.0-only). The signer
-// lives in hongguo_core (player_sign.dart) and is byte-for-byte checked
-// against PlayerSignTest.java. This file only builds the sorted query, the
-// body and the header set; it never invents a signature.
+// Single-episode request construction, mirroring hongguo-android
+// api/playback/MobilePlayerV5.requestSingle as of 88d24d5 (GPL-3.0-only):
+// a-domain endpoint, gzip-compressed body, the full official device profile
+// query plus cdid/klink_egdi, version 74332/7.4.3.32, and the dual signature
+// header set — the legacy PlayerSign family (x-gorgon/x-argus/x-ladon) plus
+// the v5 signer family (x-khronos/x-helios/x-medusa) — both computed over the
+// FINAL query string and the FINAL gzip bytes, exactly like the Kotlin
+// `compressedRequest` → `PlayerSign.headers(finalQuery, gzipBody)` chain.
+// This file never invents a signature.
 library;
 
 import 'dart:convert';
+import 'dart:io' show gzip;
 import 'dart:typed_data';
 
 import 'package:hongguo_core/hongguo_core.dart';
 
 import 'playback_device.dart';
-import 'video_model_client.dart'
-    show VideoRequest, VideoRequestBuilder, encodeQueryPart;
+import 'video_model_client.dart' show VideoRequest;
+import 'v5_playback.dart' show V5PlaybackEndpoints, v5DeviceQuery;
 
 class SinglePlaybackEndpoints {
-  /// The single-episode hop keeps the multi host: same VIDEO_API_HOST.
-  static const url =
-      'https://api5-normal-sinfonlineb.fqnovel.com/novel/player/video_model/v1/';
+  /// `MobilePlayerV5.SINGLE_ENDPOINT` (MobilePlayerV5.kt:18): the single hop
+  /// rides the a-domain host of the v5 player family, not the b-domain one.
+  static const url = V5PlaybackEndpoints.single;
 
-  /// The player identity for this hop is one version behind the main client.
-  static const versionCode = '73532';
-  static const versionName = '7.3.5.32';
+  /// `AndroidPlaybackProfile.VERSION_CODE` / `VERSION_NAME`: the player
+  /// identity is no longer one version behind the main client.
+  static const versionCode = '74332';
+  static const versionName = '7.4.3.32';
 
-  /// VIDEO_UA with `71332` replaced by the player version code.
-  static const userAgent =
-      'com.phoenix.read/73532 (Linux; U; Android 16; zh_CN; 25053RT47C; '
-      'Build/BP2A.250605.031.A3; Cronet/TTNetVersion:04657795 2026-01-23 '
-      'QuicVersion:c67e9834 2025-09-08)';
-
-  /// The seven player-only fields singleUrl strips from the device base.
-  static const _removedFields = [
-    'host_abi',
-    'dragon_device_type',
-    'pv_player',
-    'compliance_status',
-    'need_personal_recommend',
-    'player_so_load',
-    'is_android_pad_screen',
-  ];
+  /// `AndroidPlaybackProfile.USER_AGENT` — the same profile UA the v5 player
+  /// and tab hops carry (MobilePlayerV5.kt:24-25).
+  static const userAgent = V5PlaybackEndpoints.playerUserAgent;
 }
 
-/// Request body for the single-episode hop: one vid, JSON, uncompressed.
+/// Request body for the single-episode hop: one vid, gzip-compressed, with a
+/// seven-field `biz_param` and `video_id` and NO `content_type`
+/// (MobilePlayerV5.kt:112-125). The exact gzip bytes are what the signature
+/// and the `x-ss-stub` header cover, so they must be sent verbatim.
 Uint8List singlePlaybackBody(String vid) => Uint8List.fromList(
-  utf8.encode(
-    jsonEncode({
-      'video_id': vid,
-      'content_type': 1,
-      'biz_param': {'need_all_video_definition': true, 'video_platform': 3},
-    }),
+  gzip.encode(
+    utf8.encode(
+      jsonEncode({
+        'biz_param': {
+          'detail_page_version': 0,
+          'device_level': 1,
+          'need_all_video_definition': true,
+          'need_mp4_align': false,
+          'use_os_player': false,
+          'use_server_dns': false,
+          'video_platform': 3,
+        },
+        'video_id': vid,
+      }),
+    ),
   ),
 );
 
-/// Builds the fully signed single-episode request. Upstream sorts the query
-/// with a TreeMap — the signature is computed over exactly these sorted
-/// bytes — so the key order here is a sort, not the device template order.
+/// Builds the fully signed single-episode request.
+///
+/// The v5 signer rolls `_rticket` until the query/body pair lands on hash
+/// branch 0 and signs the FINAL query string over the FINAL gzip bytes; the
+/// legacy PlayerSign headers are then computed over the very same bytes, and
+/// `x-ss-req-ticket` is re-read from the signed query — replicating
+/// `MobilePlayerV5.requestSingle` (MobilePlayerV5.kt:126-132).
 VideoRequest singlePlaybackRequest(
   String vid, {
   required PlaybackDevice identity,
   required int nowMillis,
-  Map<String, String> Function()? deviceFactory,
+  PlaybackSigner? signer,
 }) {
-  final query = <String, String>{
-    ...(deviceFactory ?? VideoRequestBuilder.defaultDevice)(),
-  };
-  for (final field in SinglePlaybackEndpoints._removedFields) {
-    query.remove(field);
+  for (final value in [vid, identity.deviceId, identity.iid]) {
+    if (!RegExp(r'^\d{1,30}$').hasMatch(value)) {
+      throw ArgumentError.value(value, 'id', 'must be 1-30 digits');
+    }
   }
-  query['version_code'] = SinglePlaybackEndpoints.versionCode;
-  query['manifest_version_code'] = SinglePlaybackEndpoints.versionCode;
-  query['update_version_code'] = SinglePlaybackEndpoints.versionCode;
-  query['version_name'] = SinglePlaybackEndpoints.versionName;
-  query['device_id'] = identity.deviceId;
-  query['iid'] = identity.iid;
-  query['_rticket'] = '$nowMillis';
-  final keys = query.keys.toList()..sort();
-  final queryString = keys
-      .map(
-        (key) =>
-            '${encodeQueryPart(key, keepLiteralStar: true)}='
-            '${encodeQueryPart(query[key]!, keepLiteralStar: true)}',
-      )
-      .join('&');
-  final url = '${SinglePlaybackEndpoints.url}?$queryString';
   final body = singlePlaybackBody(vid);
-  final headers = LegacyPlayerSign.headers(
-    query: queryString,
+  final signed = (signer ?? PlaybackSigner(mobileV5: true)).signPlayback(
+    SinglePlaybackEndpoints.url,
+    // Full official profile query; `klink_egdi` only when the registration
+    // issued one, so an empty tag cannot pollute the signature string.
+    v5DeviceQuery(
+      deviceId: identity.deviceId,
+      iid: identity.iid,
+      cdid: identity.cdid,
+      egdi: identity.egdi,
+    ),
+    body: body,
+    nowMillis: nowMillis,
+  );
+  final query = signed.url.substring(signed.url.indexOf('?') + 1);
+  final ticket =
+      RegExp('_rticket=([0-9]+)').firstMatch(query)!.group(1)!;
+  final legacy = LegacyPlayerSign.headers(
+    query: query,
     body: body,
     nowMillis: nowMillis,
     deviceId: identity.deviceId,
-  );
-  return VideoRequest(url, body, {
+  )..['x-ss-req-ticket'] = ticket;
+  return VideoRequest(signed.url, body, {
+    ...legacy,
+    // The v5 signer's headers win on collision (x-khronos / x-ss-stub carry
+    // the same values either way); Kotlin merges `headers + request.headers`.
+    ...signed.headers,
     'User-Agent': SinglePlaybackEndpoints.userAgent,
     'Accept': 'application/json',
-    'Content-Type': 'application/json; charset=utf-8',
-    'x-xs-from-web': '0',
-    'sdk-version': '2',
-    ...headers,
+    'Content-Encoding': 'gzip',
   });
 }

@@ -649,8 +649,11 @@ class VideoModelClient {
   }
 
   /// v5 `player/v1` gzip POST。签名器已与 Android carrier/digest 向量逐字节
-  /// 对拍；本方法只负责注册身份、发包、把响应整理成 selectTrack 认识的形态。
-  /// 失败只记 [sources] 并返回 null，让后续路由继续救场。
+  /// 对拍；本方法只负责注册身份、发包、把响应整理成 selectTrack 认的形态。
+  /// 88d24d5 起 player/v1 空响应时按 Android LEGACY_MULTI 路由用同一身份补发
+  /// legacy 变体（video_id+content_type、无 dr_scene，旧 multi_video_model/v1/
+  /// 端点，MobilePlayerV5.kt:88-108）再试一次。失败只记 [sources] 并返回 null，
+  /// 让后续路由继续救场。
   Future<VideoTrack?> _v5PlayerTrack(
     String vid,
     List<String> sources, {
@@ -662,60 +665,66 @@ class VideoModelClient {
         'register',
         () => devices.get(cancelToken: budget.token),
       );
-      final request = v5Builder.player(
-        vid,
-        deviceId: identity.deviceId,
-        iid: identity.iid,
-        cdid: identity.cdid,
-        egdi: identity.egdi,
-      );
-      final response = await budget.transport(
-        () => dio.fetch<String>(
-          Options(
-                method: 'POST',
-                headers: request.headers,
-                responseType: ResponseType.plain,
-                followRedirects: false,
-                sendTimeout: _timeout(5),
-                receiveTimeout: _timeout(8),
-              )
-              .compose(
-                dio.options,
-                request.url,
-                data: Stream<Uint8List>.value(request.body!),
-                cancelToken: budget.token,
-              )
-              .copyWith(connectTimeout: _timeout(5)),
-        ),
-      );
-      if (response.statusCode != 200) {
-        sources.add('v5 播放接口：HTTP ${response.statusCode}');
-        _reportRouteFailure(
-          PlaybackRouteId.appPlayerV5,
-          'http-${response.statusCode}',
+      for (final legacy in const [false, true]) {
+        final request = v5Builder.player(
+          vid,
+          deviceId: identity.deviceId,
+          iid: identity.iid,
+          cdid: identity.cdid,
+          egdi: identity.egdi,
+          legacy: legacy,
         );
-        devices.discard(identity);
-        return null;
+        final response = await budget.transport(
+          () => dio.fetch<String>(
+            Options(
+                  method: 'POST',
+                  headers: request.headers,
+                  responseType: ResponseType.plain,
+                  followRedirects: false,
+                  sendTimeout: _timeout(5),
+                  receiveTimeout: _timeout(8),
+                )
+                .compose(
+                  dio.options,
+                  request.url,
+                  data: Stream<Uint8List>.value(request.body!),
+                  cancelToken: budget.token,
+                )
+                .copyWith(connectTimeout: _timeout(5)),
+          ),
+        );
+        final label = legacy ? 'v5 旧播放接口' : 'v5 播放接口';
+        if (response.statusCode != 200) {
+          sources.add('$label：HTTP ${response.statusCode}');
+          _reportRouteFailure(
+            PlaybackRouteId.appPlayerV5,
+            'http-${response.statusCode}',
+          );
+          continue;
+        }
+        if ((response.data ?? '').isEmpty) {
+          sources.add('$label：空响应');
+          _reportRouteFailure(PlaybackRouteId.appPlayerV5, 'empty-envelope');
+          continue;
+        }
+        final root = _envelope(response.data);
+        _checkCodes(root);
+        final data = _envelope(root['data']);
+        final entries = _envelope(data['1004']);
+        final effective = entries.isNotEmpty ? entries : data;
+        final entry = _envelope(effective[vid]);
+        final model = _envelope(entry['video_model']);
+        if (model.isEmpty) {
+          sources.add('$label：本集未提供片源');
+          _reportRouteFailure(PlaybackRouteId.appPlayerV5, 'missing-track');
+          continue;
+        }
+        devices.markSuccess(identity);
+        return selectTrack(model, quality: quality);
       }
-      if ((response.data ?? '').isEmpty) {
-        sources.add('v5 播放接口：空响应');
-        _reportRouteFailure(PlaybackRouteId.appPlayerV5, 'empty-envelope');
-        devices.discard(identity);
-        return null;
-      }
-      final root = _envelope(response.data);
-      _checkCodes(root);
-      final data = _envelope(root['data']);
-      final entries = _envelope(data['1004']);
-      final effective = entries.isNotEmpty ? entries : data;
-      final entry = _envelope(effective[vid]);
-      if (entry.isEmpty) {
-        sources.add('v5 播放接口：本集未提供片源');
-        _reportRouteFailure(PlaybackRouteId.appPlayerV5, 'missing-track');
-        return null;
-      }
-      devices.markSuccess(identity);
-      return selectTrack(_envelope(entry['video_model']), quality: quality);
+      // 两种形态都没拿到答案：这个身份在这条路由上只会有同样的遭遇。
+      devices.discard(identity);
+      return null;
     } on Object catch (error) {
       sources.add('v5 播放接口：${_sourceBrief(error)}');
       _reportRouteFailure(PlaybackRouteId.appPlayerV5, _failureKind(error));
@@ -742,6 +751,9 @@ class VideoModelClient {
         iid: identity.iid,
         cdid: identity.cdid,
         egdi: identity.egdi,
+        // 这条路由是单集优先位（Android SINGLE_TAB）：布尔文本 true/false +
+        // video_model 路径（MobilePlayerV5.requestVideoTab(single: true)）。
+        single: true,
       );
       final response = await budget.transport(
         () => dio.fetch<String>(
@@ -792,10 +804,13 @@ class VideoModelClient {
     }
   }
 
-  /// 老单集接口 `/novel/player/video_model/v1/`：TreeMap 排序 query +
-  /// gorgon/argus/ladon 三头签名（签名器已与 PlayerSignTest 固定向量逐字节
-  /// 对拍）。响应 `data.video_model` 可能是对象、JSON 字符串或 Base64 字符串，
-  /// 与 Android parseSingleResponse 同样兼容；失败只记 [sources] 返回 null。
+  /// 老单集接口 `/novel/player/video_model/v1/`（88d24d5 后与 Android
+  /// requestSingle 同形：a 域名、gzip 正文、双签名族，见 single_playback.dart）。
+  /// 响应解析对齐 web `modelOfSingle`（app-source.js:366-384）：`data.video_model`
+  /// 可能是对象、JSON 字符串或 Base64 字符串；也有把片源直接摊平在 `data` 下的
+  /// 形态（内联 `video_list` 或 `fallback_api`）；旧结构再退回
+  /// `data.1004[vid].video_model` / `data[vid].video_model`。`fallback_api`
+  /// 二跳与 `_fetchVideoInfo` 同一域名校验与信封处理。失败只记 [sources] 返回 null。
   Future<VideoTrack?> _singleTrack(
     String vid,
     List<String> sources, {
@@ -848,27 +863,48 @@ class VideoModelClient {
       }
       final root = _envelope(response.data);
       _checkCodes(root);
-      final data = _envelope(root['data']);
-      final raw = data['video_model'];
-      Map<String, dynamic> model;
-      if (raw is Map) {
-        model = _envelope(raw);
-      } else if (raw is String && raw.trim().startsWith('{')) {
-        model = _envelope(jsonDecode(raw.trim()));
-      } else if (raw is String && raw.trim().isNotEmpty) {
-        model = _envelope(jsonDecode(utf8.decode(base64Decode(raw.trim()))));
-      } else {
+      final info = _modelOfSingle(_envelope(root['data']), vid);
+      if (info.isEmpty) {
         sources.add('单集接口：未返回播放模型');
         _reportRouteFailure(PlaybackRouteId.appSingleV1, 'missing-track');
-        return null;
-      }
-      if (model.isEmpty) {
-        sources.add('单集接口：播放模型为空');
-        _reportRouteFailure(PlaybackRouteId.appSingleV1, 'empty-envelope');
+        devices.discard(identity);
         return null;
       }
       devices.markSuccess(identity);
-      return selectTrack(model, quality: quality);
+      if (_hasInlineList(info)) {
+        return selectTrack(info, quality: quality);
+      }
+      // 没有 内联片源 就必须走 fallback_api 二跳（web modelOfSingle 语义）。
+      final uri = MediaUrlDecoder.checked(_fallback(info['fallback_api']), [
+        'fqnovel.com',
+        'snssdk.com',
+      ]);
+      final data = await budget.transport(() async {
+        final second = await dio.fetch<String>(
+          Options(
+                headers: {'User-Agent': builder.protocol.videoUserAgent},
+                responseType: ResponseType.plain,
+                followRedirects: false,
+                receiveTimeout: _timeout(8),
+              )
+              .compose(dio.options, uri.toString(), cancelToken: budget.token)
+              .copyWith(connectTimeout: _timeout(5)),
+        );
+        if (second.statusCode != 200) {
+          throw const PlaybackUnavailable('暂时取不到这一集的播放信息，请稍后重试');
+        }
+        final result = _envelope(second.data);
+        _checkCodes(result);
+        final info = _envelope(result['video_info']);
+        _checkCodes(info);
+        return _envelope(info['data']);
+      });
+      if (data.isEmpty) {
+        sources.add('单集接口：二跳未返回片源');
+        _reportRouteFailure(PlaybackRouteId.appSingleV1, 'empty-envelope');
+        return null;
+      }
+      return selectTrack(data, quality: quality);
     } on Object catch (error) {
       sources.add('单集接口：${_sourceBrief(error)}');
       _reportRouteFailure(PlaybackRouteId.appSingleV1, _failureKind(error));
@@ -1268,6 +1304,8 @@ class VideoModelClient {
             int size,
           })
         >[];
+    var rawRows = 0;
+    var nonBvc2Rows = 0;
     for (final value in _videoList(info)) {
       final item = _object(value), meta = _object(_object(value)['video_meta']);
       String first(List<dynamic> values) =>
@@ -1279,6 +1317,8 @@ class VideoModelClient {
       int number(dynamic value) => int.tryParse('$value') ?? 0;
       final codec = first([item['codec_type'], meta['codec_type']])
           .toLowerCase();
+      rawRows++;
+      if (!['bytevc2', 'bvc2'].contains(codec)) nonBvc2Rows++;
       final rank = ['h264', 'avc', 'avc1'].contains(codec)
           ? 0
           : ['hevc', 'h265', 'hvc1', 'hev1', 'bytevc1'].contains(codec)
@@ -1324,11 +1364,29 @@ class VideoModelClient {
                 ? a.shortSide.compareTo(b.shortSide)
                 : a.rank.compareTo(b.rank)),
     );
+    if (rows.isEmpty) {
+      // 整集只有 ByteVC2/BVC2（H.266/VVC）：抛稳定错误码而不是笼统的
+      // 「无兼容片源」，让 UI 给「下载后本地播放」的引导
+      // （web ERR_BVC2_ONLY / AppSource ByteVc2Only 同一语义）。
+      if (rawRows > 0 && nonBvc2Rows == 0) {
+        throw const PlaybackUnavailable(
+          '本集仅提供 ByteVC2（H.266/VVC）编码片源，当前播放器暂不支持；'
+          '可下载后用支持该编码的本地播放器观看',
+          code: 'BVC2_ONLY',
+        );
+      }
+      throw StateError('No compatible media URL/key');
+    }
     for (final row in rows) {
       final rawSpade = row.item['spade_a'] as String? ?? '';
       final spade = rawSpade.isNotEmpty
           ? rawSpade
           : _object(row.item['encrypt_info'])['spade_a'] as String? ?? '';
+      // 内联片源声明加密（或未声明）却缺 spade_a：媒体 URL 实为密文，
+      // 绝不能当作明文播放（AppSource.java:706-711 的 requireEncryption 门）。
+      if (seed != null && spade.isEmpty && !_declaredPlain(row.item)) {
+        continue;
+      }
       if (spade.isNotEmpty) {
         try {
           if (!Spade.isValidKey(Spade.unwrapV1(decodeBase64(spade)))) continue;
@@ -1394,7 +1452,12 @@ Map<String, dynamic> _envelope(dynamic value) {
 /// viewer's language rather than as a Dart error name.
 class PlaybackUnavailable implements Exception {
   final String message;
-  const PlaybackUnavailable(this.message);
+
+  /// Stable machine code for the failures callers must branch on instead of
+  /// matching text — e.g. `BVC2_ONLY`, so the UI can offer the
+  /// download-and-play-locally guidance. null for the ordinary soft failures.
+  final String? code;
+  const PlaybackUnavailable(this.message, {this.code});
   @override
   String toString() => message;
 }
@@ -1407,6 +1470,46 @@ List<dynamic> _videoList(Map<String, dynamic> info) {
   if (value is Map) return value.values.toList();
   if (value is List) return value;
   return const [];
+}
+
+/// 是否已带内联片源：对象 map 与数组两种形态都算（web fetch 的 hasInline）。
+bool _hasInlineList(Map<String, dynamic> info) {
+  final value = info['video_list'];
+  return (value is Map && value.isNotEmpty) ||
+      (value is List && value.isNotEmpty);
+}
+
+/// `video_model` 字段的三种上游形态：内联对象、JSON 字符串、Base64 字符串。
+Map<String, dynamic> _decodeVideoModel(dynamic raw) {
+  if (raw is Map) return _envelope(raw);
+  if (raw is String && raw.trim().startsWith('{')) {
+    return _envelope(jsonDecode(raw.trim()));
+  }
+  if (raw is String && raw.trim().isNotEmpty) {
+    return _envelope(jsonDecode(utf8.decode(base64Decode(raw.trim()))));
+  }
+  return {};
+}
+
+/// 单集接口响应里的本集播放模型，对齐 web `modelOfSingle`
+/// （app-source.js:366-384）：优先 `data.video_model`；其次把片源字段直接
+/// 摊在 `data` 下的形态（内联 `video_list` 或 `fallback_api`）；旧结构退回
+/// `data.1004[vid].video_model` / `data[vid].video_model`。都拿不到就给空表。
+Map<String, dynamic> _modelOfSingle(Map<String, dynamic> data, String vid) {
+  if (data.isEmpty) return {};
+  final model = _decodeVideoModel(data['video_model']);
+  if (model.isNotEmpty) return model;
+  if (_hasInlineList(data) ||
+      (data['fallback_api'] is String && (data['fallback_api'] as String).isNotEmpty)) {
+    return data;
+  }
+  for (final key in ['1004', vid]) {
+    final entries = _envelope(data[key]);
+    final entry = _envelope(entries[vid]);
+    final nested = _decodeVideoModel(entry['video_model']);
+    if (nested.isNotEmpty) return nested;
+  }
+  return {};
 }
 
 /// A field the upstream may simply leave out: an empty or unreadable value here
@@ -1422,6 +1525,16 @@ Map<String, dynamic> _object(dynamic value) {
     }
   }
   return value is Map ? Map<String, dynamic>.from(value) : {};
+}
+
+/// `encrypt_info.encrypt` 明确为 false / 0 时才视为明文片源
+/// （AppSource.declaredPlain）。缺字段或声明为 true 都不算明文。
+bool _declaredPlain(Map<String, dynamic> item) {
+  final flag = _object(item['encrypt_info'])['encrypt'];
+  if (flag == null) return false;
+  if (flag is bool) return !flag;
+  final text = '$flag'.trim().toLowerCase();
+  return text == '0' || text == 'false';
 }
 
 /// A business refusal inside an envelope that did arrive. Repeating the question

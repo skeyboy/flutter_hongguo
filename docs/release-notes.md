@@ -1,13 +1,19 @@
-# Hongguo $VERSION 发布日志
+# Hongguo 0.3.44 发布日志
 
 ## 修改了什么
-- 对齐 reference（hongguo-android / hongguo-web）的播放设备身份协议：匿名注册响应里的 `klink_egdi` 现在会从身份对象一路带到 v5 播放请求。
-- 播放 query 的构造逻辑不变——只在设备上确实下发了 `klink_egdi` 时附加该字段，空值保持原样。
+- **详情接口迁移**：上游已废弃 `multi_video_detail/preload/v1`（恒返回 HTTP 200 + 0 字节 body），详情获取全部迁移到 `POST /novel/player/multi_video_detail/v1`（请求体不变）。
+- **同步 reference 到最新节点**：hongguo-web@4664a39、hongguo-android@cf3fe7c、hongguo-drama@fd87858。
+- **播放取源链路对齐 reference**：路由优先级改为单播优先（SINGLE_TAB → SINGLE_V5 → MOBILE_V5 → LEGACY_MULTI → TAB_V5）；a 域名取源（`api5-normal-sinfonlinea.fqnovel.com/novel/player/video_model/v1/`）；请求体补齐 28 字段设备画像（cdid、klink_egdi 等）并 gzip 压缩（去 content_type、video_platform:3、device_level:1）；版本号 74332/7.4.3.32；`x-ss-req-ticket` 头；`caller_scene:'player'` 与混合 map 键。
 
 ## 修复了什么
-- 修复播放请求始终缺少 `klink_egdi` 导致的取源失败（reference 明确：缺该字段时上游会返回 HTTP 200 + 空 body，观众看到"暂时取不到播放信息"）。此前签名器已支持该参数，但注册身份不解析、调用点不传递，字段永远为空。
-- 兼容响应把 `klink_egdi` 包在 `data` 层的情况（`responseEgdi` 语义）；缺失或非字符串一律视为空标签，不影响注册成功。
+- 修复影视详情获取异常：旧 preload 接口已死导致详情恒为空。新接口 `data` 为空时 3 次 @400ms 重试后抛 `IncompleteCatalogResponse`，不再 fabricate 空剧集。
+- 移除已死的网页端剧集兜底（上游 `vid_list` 已改为不透明 token，旧解析只会造出假剧集）；同系列守卫保持 fail-closed。
+- 修复取源播放失败：声明加密但缺 `spade_a` 的场景不再误判；新增 `BVC2_ONLY` 不可播放错误码（纯 BVC2 编码内容明确报"暂不支持"）。
+- 新增 `fallback_api` 二次跳转：a 域取源失败时按 reference 逻辑落到 fallback 域。
 
 ## 增加了什么
-- 新增回归测试：注册响应顶层 / `data` 包裹的 `klink_egdi` 正确提取与 trim；非字符串降级为空；player/v1 与 video_tab 两条 v5 请求都把 egdi 签进 query，空值与改前逐字节一致（防止签名串被污染）。
-- 协议对齐依据与已核对项记录：`docs/contracts/reference-playback-codec-sync.md`（含 field21=312、29 字段 device query、branch 抖动、CENC/BVC2 等已对齐项清单）。
+- 新增测试：详情请求迁移回归（`catalog_detail_requests_test.dart`）、单播路由优先级（`single_route_test.dart` 重写）、video_model_client 协议字段与 gzip（+5 用例）。api 包 383/383 通过，`dart analyze --fatal-infos` 无告警。
+- 协议对齐依据记录于 `docs/contracts/reference-playback-codec-sync.md`。
+
+## 已知事项
+- `packages/core/player_sign.dart` 中 x-argus 消息体仍内嵌旧版本常量（7.3.5.32/25053RT47C/16/update_64），与 query 侧的 74332 不一致；本轮未改动 core，后续单独对齐验证。

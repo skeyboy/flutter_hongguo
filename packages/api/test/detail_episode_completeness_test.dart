@@ -158,7 +158,7 @@ void main() {
       expect(web.accessibleEpisodes, 2);
     });
 
-    test('默认官网优先：官网只给限免前缀时改用 App 全集', () async {
+    test('官网页不再参与分集获取：全集只来自 App 接口', () async {
       final adapter = DetailAdapter(
         webHtml: opaqueWebPage([
           'v1_lBVGXYsjIeI7f_z4pGzbUFbn9CI',
@@ -179,7 +179,8 @@ void main() {
         detail.episodes.every((e) => RegExp(r'^\d{1,30}$').hasMatch(e.vid)),
         isTrue,
       );
-      expect(adapter.webRequests, greaterThan(0));
+      // 官网播放页已不再 SSR 完整分集表（478756d），不发起官网请求。
+      expect(adapter.webRequests, 0);
       expect(adapter.appRequests, 1);
     });
 
@@ -201,7 +202,7 @@ void main() {
       );
     });
 
-    test('官网前缀 + episode_cnt 时取 App 全集，并按集号保留限免标记', () async {
+    test('App 全集：官网页存在也不再作为分集来源', () async {
       final adapter = DetailAdapter(
         webHtml: numericWebPage(
           ['101', '102', '103', '104', '105'],
@@ -213,27 +214,24 @@ void main() {
       );
       final detail = await client(adapter).detail(id);
       expect(detail.episodes, hasLength(45));
+      expect(adapter.webRequests, 0);
+      expect(adapter.appRequests, 1);
       expect(
-        detail.episodes.take(5).every((e) => e.accessibleCount == 5),
-        isTrue,
+        detail.episodes.map((e) => e.vid),
+        videos(45).map((v) => v['vid']).toList().reversed,
       );
-      expect(
-        detail.episodes.skip(5).every((e) => e.accessibleCount == null),
-        isTrue,
-      );
-      expect(detail.episodes.first.beyondFree, isFalse);
-      expect(detail.episodes.last.beyondFree, isFalse);
     });
 
-    test('旧官网全集不含 episode_cnt 时不额外请求 App', () async {
+    test('旧官网全集页同样不参与：分集一律走 App 接口', () async {
       final adapter = DetailAdapter(
         webHtml: numericWebPage(['101', '102'], accessible: 2),
         appVideos: videos(45),
+        appEpisodeCount: 45,
       );
       final detail = await client(adapter).detail(id);
-      expect(detail.episodes.map((e) => e.vid), ['101', '102']);
-      expect(detail.episodes.map((e) => e.index), [1, 2]);
-      expect(adapter.appRequests, 0);
+      expect(detail.episodes, hasLength(45));
+      expect(adapter.webRequests, 0);
+      expect(adapter.appRequests, 1);
     });
 
     test('两路都失败时仍抛出错误，不返回残缺列表', () async {
@@ -241,11 +239,21 @@ void main() {
       await expectLater(client(adapter).detail(id), throwsA(isA<CatalogError>()));
     });
 
-    test('App 取不到时官网前缀仍可降级，且只短存 10 分钟', () async {
+    test('App 失败时直接抛错，官网页不再兜底', () async {
       final adapter = DetailAdapter(
         webHtml: numericWebPage(['101', '102'], episodeCount: 45),
         failApp: true,
       );
+      await expectLater(
+        client(adapter).detail(id),
+        throwsA(isA<CatalogError>()),
+      );
+      expect(adapter.webRequests, 0);
+      expect(adapter.appRequests, 1);
+    });
+
+    test('App 只返回前缀时短存 10 分钟，过后重取全集', () async {
+      final adapter = DetailAdapter(appVideos: videos(2), appEpisodeCount: 45);
       var clock = DateTime.utc(2026, 11, 27, 12);
       final dio = Dio()..httpClientAdapter = adapter;
       final catalog = CatalogClient(
@@ -256,13 +264,11 @@ void main() {
         protocol: const AppSettings(timeoutSeconds: 10),
       );
       final detail = await catalog.detail(id);
-      expect(detail.episodes.map((e) => e.vid), ['101', '102']);
-      // 前缀缓存 10 分钟内仍命中；过后重新试 App，给上游恢复的机会。
+      expect(detail.episodes, hasLength(2));
+      // 前缀缓存 10 分钟内仍命中；过后重新请求，给上游恢复的机会。
       clock = clock.add(const Duration(minutes: 9));
       expect(await catalog.detail(id), same(detail));
-      adapter.failApp = false;
       adapter.appVideos = videos(45);
-      adapter.appEpisodeCount = 45;
       clock = clock.add(const Duration(minutes: 2));
       final refreshed = await catalog.detail(id);
       expect(refreshed, isNot(same(detail)));

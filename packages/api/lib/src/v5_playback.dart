@@ -16,15 +16,31 @@ import 'package:hongguo_core/hongguo_core.dart';
 class V5PlaybackEndpoints {
   static const player =
       'https://api5-normal-sinfonlinea.fqnovel.com/novel/player/multi_video_model/player/v1';
+
+  /// `MobilePlayerV5.LEGACY_ENDPOINT`: the legacy multi variant answers the
+  /// same a-domain but the older path, with video_id+content_type and no
+  /// dr_scene (MobilePlayerV5.kt:88-108).
+  static const legacyPlayer =
+      'https://api5-normal-sinfonlinea.fqnovel.com/novel/player/multi_video_model/v1/';
+
+  /// `MobilePlayerV5.SINGLE_ENDPOINT`: the single-episode hop (88d24d5) moved
+  /// onto this a-domain host with the player signing family.
+  static const single =
+      'https://api5-normal-sinfonlinea.fqnovel.com/novel/player/video_model/v1/';
   static const videoTab =
       'https://api5-normal-sinfonlineb.fqnovel.com/reading/bookapi/video_tab/multi_video_model/v1/';
+
+  /// `MobilePlayerV5.SINGLE_TAB_ENDPOINT`: the single-first tab hop keeps the
+  /// video_model path (not multi_video_model) on the a-domain host.
+  static const singleTab =
+      'https://api5-normal-sinfonlinea.fqnovel.com/reading/bookapi/video_tab/video_model/v1/';
+
+  /// `AndroidPlaybackProfile.USER_AGENT` — one profile UA for player and tab
+  /// hops alike (MobilePlayerV5.kt:24-25).
   static const playerUserAgent =
-      'com.phoenix.read/73932 (Linux; U; Android 12; zh_CN_#Hans; PGT-AN10; '
+      'com.phoenix.read/74332 (Linux; U; Android 12; zh_CN_#Hans; PGT-AN10; '
       'Build/V417IR;tt-ok/3.12.13.20)';
-  static const tabUserAgent =
-      'com.phoenix.read/73932 (Linux; U; Android 16; zh_CN; 25053RT47C; '
-      'Build/BP2A.250605.031.A3; Cronet/TTNetVersion:04657795 2026-01-23 '
-      'QuicVersion:c67e9834 2025-09-08)';
+  static const tabUserAgent = playerUserAgent;
 }
 
 /// The full device query the official v5 client sends, in insertion order.
@@ -74,8 +90,12 @@ Map<String, String> v5DeviceQuery({
 /// gzip-compressed player/v1 body. The gzip bytes themselves are signed and
 /// sent verbatim with `Content-Encoding: gzip`; re-encoding changes the body
 /// hash and the signature no longer matches.
-Uint8List v5PlayerBody(String vid) {
-  final payload = jsonEncode({
+///
+/// [legacy] mirrors `MobilePlayerV5.request(legacy: true)` (88d24d5): the
+/// mixed map is keyed `"1"`, and the legacy variant swaps `dr_scene` /
+/// `caller_scene` for a top-level `video_id` + `content_type`.
+Uint8List v5PlayerBody(String vid, {bool legacy = false}) {
+  final payload = <String, dynamic>{
     'biz_param': {
       'detail_page_version': 0,
       'device_level': 1,
@@ -86,22 +106,29 @@ Uint8List v5PlayerBody(String vid) {
       'use_os_player': false,
       'use_server_dns': false,
       'video_platform': 1024,
+      // Appended last, mirroring the Kotlin `biz_param.put(caller_scene)`.
+      if (!legacy) 'caller_scene': 'player',
     },
     'mixed_video_id_map': {
-      '1004': [vid],
+      // 88d24d5: the mixed map key moved from "1004" to "1".
+      '1': [vid],
     },
-    'dr_scene': 'player',
-  });
-  return Uint8List.fromList(gzip.encode(utf8.encode(payload)));
+    if (!legacy) 'dr_scene': 'player',
+    if (legacy) ...{'video_id': vid, 'content_type': 1},
+  };
+  return Uint8List.fromList(gzip.encode(utf8.encode(jsonEncode(payload))));
 }
 
 /// video_tab query = device query plus the tab-specific fields, in order.
+/// [single] switches to the boolean text the single-tab hop sends
+/// (`MobilePlayerV5.requestVideoTab(single: true)`, MobilePlayerV5.kt:60-83).
 Map<String, String> v5VideoTabQuery({
   required String vid,
   required String deviceId,
   required String iid,
   required String cdid,
   String? egdi,
+  bool single = false,
 }) {
   final values = v5DeviceQuery(
     deviceId: deviceId,
@@ -113,9 +140,9 @@ Map<String, String> v5VideoTabQuery({
     'video_id': vid,
     'video_id_type': '0',
     'device_level': '1',
-    'need_all_video_definition': '1',
-    'need_mp4_align': '0',
-    'use_os_player': '0',
+    'need_all_video_definition': single ? 'true' : '1',
+    'need_mp4_align': single ? 'false' : '0',
+    'use_os_player': single ? 'false' : '0',
     'video_platform': '1024',
     'source': '0',
     'from_video_id': '',
@@ -142,10 +169,11 @@ class V5PlaybackRequestBuilder {
     required String iid,
     required String cdid,
     String? egdi,
+    bool legacy = false,
   }) {
-    final body = v5PlayerBody(vid);
+    final body = v5PlayerBody(vid, legacy: legacy);
     final signed = signer.signPlayback(
-      V5PlaybackEndpoints.player,
+      legacy ? V5PlaybackEndpoints.legacyPlayer : V5PlaybackEndpoints.player,
       v5DeviceQuery(deviceId: deviceId, iid: iid, cdid: cdid, egdi: egdi),
       body: body,
       nowMillis: clockMillis(),
@@ -164,15 +192,19 @@ class V5PlaybackRequestBuilder {
     required String iid,
     required String cdid,
     String? egdi,
+    bool single = false,
   }) {
     final signed = signer.signPlaybackGet(
-      V5PlaybackEndpoints.videoTab,
+      single
+          ? V5PlaybackEndpoints.singleTab
+          : V5PlaybackEndpoints.videoTab,
       v5VideoTabQuery(
         vid: vid,
         deviceId: deviceId,
         iid: iid,
         cdid: cdid,
         egdi: egdi,
+        single: single,
       ),
       nowMillis: clockMillis(),
     );

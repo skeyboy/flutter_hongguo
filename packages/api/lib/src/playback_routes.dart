@@ -47,20 +47,23 @@ const currentPlaybackRoutes = <PlaybackRoute>[
   PlaybackRoute(PlaybackRouteId.legacyPreload),
 ];
 
-/// Android's full ladder: v5 first, then the legacy single-episode hop, then
-/// the existing signed hop (plus a host swap), then the unsigned fallbacks.
+/// Android's single-first ladder (AppSource.java:388-392: SINGLE_TAB →
+/// SINGLE_V5 → MOBILE_V5 → LEGACY_MULTI → TAB_V5), mapped onto the route IDs:
+/// the single-tab v5 GET leads, then the single-episode hop, the v5 player
+/// POST, the unsigned legacy hop, the signed multi hops, and only then the
+/// unsigned web fallbacks (the series-bound guest route stays last).
 const extendedPlaybackRoutes = <PlaybackRoute>[
-  PlaybackRoute(PlaybackRouteId.webPublic, extendedOnly: true),
   PlaybackRoute(PlaybackRouteId.appVideoTabV5, extendedOnly: true),
-  PlaybackRoute(PlaybackRouteId.appPlayerV5, extendedOnly: true),
   PlaybackRoute(PlaybackRouteId.appSingleV1, extendedOnly: true),
+  PlaybackRoute(PlaybackRouteId.appPlayerV5, extendedOnly: true),
+  PlaybackRoute(PlaybackRouteId.legacyPreload, extendedOnly: true),
   PlaybackRoute(PlaybackRouteId.appMultiV1, extendedOnly: true),
   PlaybackRoute(
     PlaybackRouteId.appMultiV1Hl,
     host: 'api5-normal-hl.fqnovel.com',
     extendedOnly: true,
   ),
-  PlaybackRoute(PlaybackRouteId.legacyPreload, extendedOnly: true),
+  PlaybackRoute(PlaybackRouteId.webPublic, extendedOnly: true),
   PlaybackRoute(
     PlaybackRouteId.webAnonymous,
     extendedOnly: true,
@@ -70,7 +73,7 @@ const extendedPlaybackRoutes = <PlaybackRoute>[
 
 /// [webFirst] keeps the historical "web answer first" ordering for `best` and
 /// `auto`. App-first callers (progressive playback, explicit quality) put the
-/// web route after the App ladder.
+/// web route after the App ladder, with the web guest route still last.
 List<PlaybackRoute> playbackRoutes({
   required bool webFirst,
   required PlaybackRouteSet set,
@@ -78,9 +81,19 @@ List<PlaybackRoute> playbackRoutes({
   final routes = set == PlaybackRouteSet.extended
       ? List<PlaybackRoute>.from(extendedPlaybackRoutes)
       : List<PlaybackRoute>.from(currentPlaybackRoutes);
-  if (webFirst) return routes;
   final web = routes
       .where((route) => route.id == PlaybackRouteId.webPublic)
       .toList();
-  return [...routes.where((r) => r.id != PlaybackRouteId.webPublic), ...web];
+  final app = routes
+      .where((route) => route.id != PlaybackRouteId.webPublic)
+      .toList();
+  if (webFirst) return [...web, ...app];
+  final guest = app
+      .where((route) => route.id == PlaybackRouteId.webAnonymous)
+      .toList();
+  return [
+    ...app.where((route) => route.id != PlaybackRouteId.webAnonymous),
+    ...web,
+    ...guest,
+  ];
 }

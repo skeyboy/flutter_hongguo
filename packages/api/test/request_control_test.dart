@@ -180,14 +180,37 @@ void main() {
     ]);
     expect(adapter.requests, hasLength(3));
   });
-  test('detail primary and website fallback share one deadline', () async {
+  test('详情请求与空 data 重试共享一个截止时间', () async {
     final adapter = ScriptedAdapter((options, _) async {
-      if (options.uri.path.contains('preload')) {
+      if (options.uri.path.contains('multi_video_detail')) {
+        // 25ms 后回空 data：下一次尝试前的 400ms 间隔超过剩余预算，被
+        // RequestBudget.pause 以截止时间拒绝，不会再发第二次请求。
         await Future<void>.delayed(const Duration(milliseconds: 25));
-        return response({'code': 110001, 'message': 'unavailable'});
+        return response({'code': 0, 'data': {}});
       }
       return Completer<ResponseBody>().future;
     });
+    final dio = Dio()..httpClientAdapter = adapter;
+    addTearDown(dio.close);
+    final client = CatalogClient(
+      dio: dio,
+      deviceId: '1234567890123456',
+      requestDeadline: const Duration(milliseconds: 150),
+      retry: NetworkRetry(delays: const [], wait: (_) async {}),
+    );
+    await expectLater(
+      client.detail('123'),
+      throwsA(isA<MetadataDeadlineExceeded>()),
+    );
+    expect(adapter.requests, hasLength(1));
+    expect(adapter.requests.single.uri.path,
+        '/novel/player/multi_video_detail/v1');
+  });
+
+  test('挂起的详情传输在截止时间被取消', () async {
+    final adapter = ScriptedAdapter(
+      (_, _) => Completer<ResponseBody>().future,
+    );
     final dio = Dio()..httpClientAdapter = adapter;
     addTearDown(dio.close);
     final client = CatalogClient(
@@ -199,8 +222,8 @@ void main() {
       client.detail('123'),
       throwsA(isA<MetadataDeadlineExceeded>()),
     );
-    expect(adapter.requests, hasLength(2));
-    expect(adapter.requests.last.cancelToken!.isCancelled, isTrue);
+    expect(adapter.requests, hasLength(1));
+    expect(adapter.requests.single.cancelToken!.isCancelled, isTrue);
   });
 
   test('Retry-After numeric and HTTP-date are never shortened', () async {

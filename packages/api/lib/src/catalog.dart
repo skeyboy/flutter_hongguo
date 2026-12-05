@@ -8,7 +8,6 @@ import 'package:hongguo_core/hongguo_core.dart';
 import 'video_model_client.dart';
 import 'web_source.dart';
 import 'network_retry.dart';
-import 'upstream_failure.dart' show classifyUpstreamFailure;
 import 'ranking.dart';
 import 'request_control.dart';
 
@@ -346,14 +345,6 @@ class CatalogClient
   final Map<String, String> sessionHeaders;
   final bool signLists;
 
-  /// Diagnostics hook for the detail fallback. Receives only route IDs and a
-  /// failure kind — never a URL, cookie, signature or body.
-  final void Function(
-    String failedRoute,
-    String recoveredBy,
-    String failureType,
-  )?
-  onDetailFallback;
   bool _listSignatureRequired = false;
   final AppSettings protocol;
   final _requestClock = Stopwatch()..start();
@@ -376,7 +367,6 @@ class CatalogClient
     this.sessionHeaders = const {},
     this.signLists = true,
     this.protocol = const AppSettings(),
-    this.onDetailFallback,
   }) : now = now ?? DateTime.now,
        retry = retry ?? NetworkRetry(),
        signer = signer ?? PureSign() {
@@ -961,10 +951,6 @@ class CatalogClient
     _detailByteTotal += size;
   }
 
-  String _failureType(Object error) =>
-      classifyUpstreamFailure(error)?.diagnosticId ??
-      error.runtimeType.toString();
-
   /// 官网页如今只给出 `accessible_episode_cnt` 个 vid，且 vid 换成了不透明
   /// token；这类结果既不是全集也不能喂给只认数字 vid 的取址层。App 接口的
   /// `video_list` 才是全集来源，所以命中任一条件就换一路再取。
@@ -974,38 +960,6 @@ class CatalogClient
     return detail.episodes.any(
       (e) => !RegExp(r'^\d{1,30}$').hasMatch(e.vid),
     );
-  }
-
-  /// 换源时把「限免外」标记按集号带过去：两路都是 1 起编号，语义不随 vid
-  /// 格式变化。没有标记则原样返回，避免无谓地重建分集对象。
-  static DramaDetail _carryAccessibleMarkers(
-    DramaDetail chosen,
-    DramaDetail from,
-  ) {
-    final byIndex = <int, int?>{};
-    for (final episode in from.episodes) {
-      byIndex.putIfAbsent(episode.index, () => episode.accessibleCount);
-    }
-    if (byIndex.values.every((v) => v == null)) return chosen;
-    return DramaDetail(
-      chosen.drama,
-      [
-        for (final episode in chosen.episodes)
-          Episode(
-            vid: episode.vid,
-            index: episode.index,
-            title: episode.title,
-            accessibleCount: byIndex[episode.index],
-            locked: episode.locked,
-          ),
-      ],
-    );
-  }
-
-  /// 两路都拿到时取集数更多的一路；从另一路取来的结果继承限免边界标记。
-  static DramaDetail _fullerDetail(DramaDetail current, DramaDetail other) {
-    if (other.episodes.length <= current.episodes.length) return current;
-    return _carryAccessibleMarkers(other, current);
   }
 
   Future<DramaDetail> _detail(String id) async {
@@ -1018,53 +972,12 @@ class CatalogClient
       RequestBudget.current.cacheHit = true;
       return cached.value;
     }
-    DramaDetail? result;
-    Object? firstError;
-    if (protocol.detailSourceOrder == DetailSourceOrder.appFirst) {
-      // Android 顺序：App 富元数据接口优先；失败不伪装成官网成功，诊断仍上报。
-      RequestBudget.current.check();
-      try {
-        result = await _appDetail(id);
-      } on Object catch (e) {
-        firstError = e;
-      }
-      if (result == null || _partialDetail(result)) {
-        // App 失败，或只拿到限免前缀/不透明 vid：官网能补就补，补不齐时
-        // 仍保留已拿到的那一路，交给下面的取全集逻辑比较。
-        RequestBudget.current.check();
-        final web = await _webDetailRace(id);
-        if (web != null) {
-          result = result == null ? web : _fullerDetail(result, web);
-        }
-        if (firstError != null && result != null && web != null) {
-          onDetailFallback?.call(
-            'appDetail',
-            'webDetailRace',
-            _failureType(firstError),
-          );
-        }
-      }
-    } else {
-      // 第 1 层：官网两页竞速（免签）。部分 /player 页挂在坏 CDN 边缘（挂起
-      // 后中断），同剧的 /detail 页正常——两路并行、任一有效即用。
-      RequestBudget.current.check();
-      result = await _webDetailRace(id);
-      if (result == null || _partialDetail(result)) {
-        // 第 2 层：App 分集接口（富元数据、全集）。官网只公开限免前缀时，
-        // 这一路才是完整分集列表的来源，取集数更多的一路。
-        RequestBudget.current.check();
-        try {
-          final app = await _appDetail(id);
-          result = result == null ? app : _fullerDetail(result, app);
-        } on Object catch (e) {
-          firstError = e;
-        }
-      }
-    }
-    if (result == null) {
-      RequestBudget.current.check();
-      throw firstError ?? const CatalogError('无法获取分集');
-    }
+    // 官网播放页已不再 SSR 完整分集表（参考实现 478756d 把 web 详情源整体
+    // 删除）：App 分集接口是唯一全集来源，空 data 业务重试耗尽后直接抛
+    // App 的错误，不再用官网限免前缀伪装成功。官网「访客播放」取址是另一
+    // 条链路（playback 侧的 web 路由），与分集列表无关，保持不动。
+    RequestBudget.current.check();
+    final result = await _appDetail(id);
     _rememberDetail(
       key,
       result,
@@ -1072,105 +985,84 @@ class CatalogClient
     );
     return result;
   }
-
-  /// App 分集接口：请求字节保持原样，只把编排顺序抽成可配置项。
+  /// App 分集接口。端点已从 `multi_video_detail/preload/v1` 迁移到
+  /// `multi_video_detail/v1`（参考实现 hongguo-web 478756d、hongguo-android
+  /// 7b01176：preload 路径上游恒定回 200 空体）；请求体字段与参考一致，仅
+  /// 顶层键序对齐为 biz_param → dr_scene → series_id。
+  ///
+  /// HTTP 200 + code 0 但「data 没有请求的剧集条目」或「分集列表为空」属于
+  /// 业务层空响应（疑似风控），按参考实现重试共 3 次、间隔 400ms（挂
+  /// RequestBudget，超时即停），耗尽后抛可分类的 IncompleteCatalogResponse
+  /// （→ empty-envelope）。缓存不变：只有非空成功结果入 6h 缓存，partial
+  /// 短存 10 分钟。
   Future<DramaDetail> _appDetail(String id) async {
-    final j = await RequestBudget.current.phase(
-      const Duration(seconds: 7),
-      () => _api(
-        '/novel/player/multi_video_detail/preload/v1',
-        body: {
-          'series_id': id,
-          'dr_scene': 'preload',
-          'biz_param': {
-            'detail_page_version': 0,
-            'disable_digg_stat': false,
-            'image_shrink_datas_str': 'W3siaW1hZ2VfdHlwZSI6MywiaW1hZ2Vfd2lkdGgiOjkwMCwic2hyaW5rX3R5cGUiOjN9LHsiaW1hZ2VfdHlwZSI6NCwiaW1hZ2Vfd2lkdGgiOjU0LCJzaHJpbmtfdHlwZSI6NH1d',
-            'need_all_video_definition': false,
-            'need_mp4_align': false,
-            'screen_width_px': '900',
-            'source': 7,
-            'use_os_player': false,
-            'use_server_dns': false,
+    final budget = RequestBudget.current;
+    const attempts = 3;
+    const emptyError = IncompleteCatalogResponse('App 未返回剧集列表，请稍后重试');
+    const mismatchError = IncompleteCatalogResponse('App 返回的剧集与请求的剧集不一致');
+    for (var attempt = 1; attempt <= attempts; attempt++) {
+      budget.check();
+      final j = await budget.phase(
+        const Duration(seconds: 7),
+        () => _api(
+          '/novel/player/multi_video_detail/v1',
+          body: {
+            'biz_param': {
+              'detail_page_version': 0,
+              'disable_digg_stat': false,
+              'image_shrink_datas_str': 'W3siaW1hZ2VfdHlwZSI6MywiaW1hZ2Vfd2lkdGgiOjkwMCwic2hyaW5rX3R5cGUiOjN9LHsiaW1hZ2VfdHlwZSI6NCwiaW1hZ2Vfd2lkdGgiOjU0LCJzaHJpbmtfdHlwZSI6NH1d',
+              'need_all_video_definition': false,
+              'need_mp4_align': false,
+              'screen_width_px': '900',
+              'source': 7,
+              'use_os_player': false,
+              'use_server_dns': false,
+            },
+            'dr_scene': 'preload',
+            'series_id': id,
           },
-        },
-      ),
-    );
-    final data = _map(_map(_map(j['data'])[id])['video_data']);
-    final episodes =
-        _list(data['video_list'])
-            .map((v) {
-              final e = _map(v);
-              return Episode(
-                vid: _text(e['vid']),
-                index: _int(e['vid_index']),
-                title: _clean(_text(e['title'])),
-              );
-            })
-            .where((e) => e.vid.isNotEmpty && e.index > 0)
-            .toList()
-          ..sort((a, b) => a.index.compareTo(b.index));
-    if (episodes.isEmpty) throw const CatalogError('没有可用分集');
-    return DramaDetail(Drama.fromJson({...data, 'series_id': id}), episodes);
-  }
-
-  /// 官网两页并行竞速：`/player/{id}` 与 `/detail?series_id={id}`，任一页
-  /// 解析出与请求一致的分集即用。两路都失败返回 null（不区分错误来源，
-  /// 上层再走 App 接口并把它的错误报给调用方）。竞速不做中途取消：落败的
-  /// 一路由自己的超时收尾，多出的请求成本小于坏边缘挂起的等待成本。
-  Future<DramaDetail?> _webDetailRace(String id) {
-    final completer = Completer<DramaDetail?>();
-    var pending = 2;
-    void settle(DramaDetail? value) {
-      if (completer.isCompleted) return;
-      if (value != null) {
-        completer.complete(value);
-        return;
-      }
-      if (--pending == 0) completer.complete(null);
-    }
-
-    for (final url in [
-      '$siteOrigin/player/$id',
-      '$siteOrigin/detail?series_id=$id',
-    ]) {
-      RequestBudget.current
-          .phase(const Duration(seconds: 6), () => _html(url))
-          .then((html) => _parseWebDetail(html, id))
-          .then(settle)
-          .catchError((Object _) => settle(null));
-    }
-    return completer.future;
-  }
-
-  /// 官网页面 → 分集结构。先走 `_ROUTER_DATA`（带剧集身份与 vid 去重校验，
-  /// 且绝不从推荐位区块取数），旧页面形态没有 router 数据时回退到原有的
-  /// `vid_list` 正则解析。
-  static DramaDetail? _parseWebDetail(String html, String id) {
-    final web = parseEpisodeListHtml(html, id);
-    if (web != null) {
-      return DramaDetail(
-        Drama(
-          id: id,
-          title: web.seriesTitle,
-          cover: web.cover,
-          episodeCount: web.episodeCount,
         ),
-        [
-          for (var i = 0; i < web.vids.length; i++)
-            Episode(
-              vid: web.vids[i],
-              index: i + 1,
-              accessibleCount: web.accessibleEpisodes,
-            ),
-        ],
+      );
+      final dataMap = _map(j['data']);
+      final videoData = _map(_map(dataMap[id])['video_data']);
+      final rawList = _list(videoData['video_list']);
+      final episodes =
+          rawList
+              .map((v) {
+                final e = _map(v);
+                return Episode(
+                  vid: _text(e['vid']),
+                  index: _int(e['vid_index']),
+                  title: _clean(_text(e['title'])),
+                );
+              })
+              .where((e) => e.vid.isNotEmpty && e.index > 0)
+              .toList()
+            ..sort((a, b) => a.index.compareTo(b.index));
+      if (episodes.isEmpty) {
+        if (attempt < attempts) {
+          await budget.pause(const Duration(milliseconds: 400), retry.wait);
+        }
+        continue;
+      }
+      // 同剧校验（hongguo-drama hongguo.js:812-824，fail-closed）：响应里
+      // 的剧集必须属于请求的 series_id。上游路由错剧时宁可报错，也不能把
+      // 另一部剧的分集当成功缓存或播放。
+      if (_mismatchedSeries(videoData['series_id'], id) ||
+          rawList.any((v) => _mismatchedSeries(_map(v)['series_id'], id))) {
+        throw mismatchError;
+      }
+      return DramaDetail(
+        Drama.fromJson({...videoData, 'series_id': id}),
+        episodes,
       );
     }
-    try {
-      return parseWebEpisodes(id, html);
-    } on Object {
-      return null;
-    }
+    throw emptyError;
+  }
+
+  static bool _mismatchedSeries(dynamic value, String id) {
+    final seriesId = _text(value);
+    return seriesId.isNotEmpty && seriesId != id;
   }
 
   Future<String> _html(String url) async {
