@@ -1,4 +1,4 @@
-# Hongguo 0.3.44 发布日志
+# Hongguo $VERSION 发布日志
 
 ## 修改了什么
 - **详情接口迁移**：上游已废弃 `multi_video_detail/preload/v1`（恒返回 HTTP 200 + 0 字节 body），详情获取全部迁移到 `POST /novel/player/multi_video_detail/v1`（请求体不变）。
