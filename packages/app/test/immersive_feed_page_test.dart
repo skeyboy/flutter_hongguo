@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hongguo_api/hongguo_api.dart';
@@ -76,12 +78,19 @@ class FakeFeedPlayer implements FeedPlayer {
   final int id;
   Object? throwOnOpen;
   bool disposed = false, paused = false;
+  final _completed = StreamController<bool>.broadcast();
+
+  /// 模拟当前媒体自然播完（media_kit completed=true）。
+  void finishEpisode() => _completed.add(true);
 
   @override
   Widget get view => SizedBox.expand(key: ValueKey('feed-player-view-$id'));
 
   @override
   final Stream<Object> failures = const Stream.empty();
+
+  @override
+  Stream<bool> get completed => _completed.stream;
 
   @override
   Future<void> open(
@@ -97,7 +106,10 @@ class FakeFeedPlayer implements FeedPlayer {
   Future<void> pause() async => paused = true;
 
   @override
-  Future<void> dispose() async => disposed = true;
+  Future<void> dispose() async {
+    disposed = true;
+    await _completed.close();
+  }
 }
 
 FeedPlayerFactory _fakeFactory(
@@ -111,15 +123,32 @@ FeedPlayerFactory _fakeFactory(
   return player;
 };
 
-Widget _app(AppRuntime runtime, {FeedPlayerFactory? playerFactory}) =>
+Widget _app(
+  AppRuntime runtime, {
+  FeedPlayerFactory? playerFactory,
+  FeedMultiEpisodeLaunch? launchPlayer,
+}) =>
     MaterialApp(
       home: ImmersiveFeedPage(
         runtime: runtime,
         playerFactory:
             playerFactory ??
             ((runtime) => FakeFeedPlayer(FakePlaybackLog(), 0)),
+        launchPlayer: launchPlayer ?? pushMultiEpisodePage,
       ),
     );
+
+/// 记录「进入多集连播页」的调用：(detail, 起播集下标, 续播偏移)。
+class LaunchLog {
+  final calls = <({String dramaId, int episodeIndex, Duration offset})>[];
+
+  FeedMultiEpisodeLaunch get stub => (context, runtime, detail, index, offset) {
+    calls.add(
+      (dramaId: detail.drama.id, episodeIndex: index, offset: offset),
+    );
+    return Future.value();
+  };
+}
 
 void main() {
   testWidgets('empty browse shows an honest empty state and does not crash', (
@@ -192,7 +221,7 @@ void main() {
     expect(find.text('分享'), findsNothing);
   });
 
-  testWidgets('swipe steps within real episodes, then flips to next drama', (
+  testWidgets('a vertical swipe switches to the next drama and auto-plays it', (
     tester,
   ) async {
     final catalog = _FeedCatalog([
@@ -204,27 +233,103 @@ void main() {
         [Episode(vid: 'd2-v9', index: 9)],
       ),
     });
-    await tester.pumpWidget(_app(FakeRuntime(catalog)));
-    await tester.pumpAndSettle();
-
-    expect(find.textContaining('第 7 集'), findsOneWidget);
-    await tester.drag(
-      find.byKey(const Key('immersive-feed-picture-0')),
-      const Offset(0, -120),
+    final log = FakePlaybackLog();
+    await tester.pumpWidget(
+      _app(FakeRuntime(catalog), playerFactory: _fakeFactory(log)),
     );
     await tester.pumpAndSettle();
-    expect(find.textContaining('第 8 集'), findsOneWidget);
+    expect(log.lastVid, 'd1-v7');
 
-    // 已到真实末集（2 集），再上滑翻到下一部剧。
-    await tester.drag(
+    // 默认手势就是切剧：一次上滑直接翻到下一部（不再先切集）。
+    // 默认手势就是切剧：图片区不拦竖滑，一次上滑直接翻到下一部。
+    await tester.fling(
       find.byKey(const Key('immersive-feed-picture-0')),
-      const Offset(0, -120),
+      const Offset(0, -400),
+      1200,
     );
     await tester.pumpAndSettle();
+
     final pageView = tester.widget<PageView>(find.byType(PageView));
     expect(pageView.controller!.page, 1.0);
     expect(find.textContaining('第 9 集'), findsOneWidget);
+    // 旧实例释放、新剧自动开播。
+    expect(log.players, hasLength(2));
+    expect(log.players[0].disposed, isTrue);
+    expect(log.liveCount, 1);
+    expect(log.lastVid, 'd2-v9');
   });
+
+  testWidgets(
+    'a finished episode auto-opens the multi-episode page at the next episode',
+    (tester) async {
+      final catalog = _FeedCatalog([
+        CatalogPage([_drama('d1', '剧一')]),
+      ], details: {
+        'd1': _twoEpisodes('d1', '剧一'),
+      });
+      final log = FakePlaybackLog();
+      final launches = LaunchLog();
+      await tester.pumpWidget(
+        _app(
+          FakeRuntime(catalog),
+          playerFactory: _fakeFactory(log),
+          launchPlayer: launches.stub,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(log.lastVid, 'd1-v7');
+
+      // 第一集自然播完、用户没有滑走 → 自动按「点按进入」的路径进连播页。
+      log.players.single.finishEpisode();
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(launches.calls, hasLength(1));
+      expect(launches.calls.single.dramaId, 'd1');
+      expect(launches.calls.single.episodeIndex, 1);
+      expect(launches.calls.single.offset, Duration.zero);
+      // 推入连播页之前，内嵌播放器已挂起释放。
+      expect(log.players[0].disposed, isTrue);
+      // 从连播页（替身）返回后按 playbackStart 恢复内嵌自动播放。
+      expect(log.players, hasLength(2));
+      expect(log.liveCount, 1);
+      expect(log.lastVid, 'd1-v7');
+    },
+  );
+
+  testWidgets(
+    'finishing the last episode stays in the feed without pushing a page',
+    (tester) async {
+      final catalog = _FeedCatalog([
+        CatalogPage([_drama('d1', '单集剧')]),
+      ], details: {
+        'd1': DramaDetail(
+          Drama(id: 'd1', title: '单集剧', episodeCount: 1),
+          [Episode(vid: 'd1-v1', index: 1)],
+        ),
+      });
+      final log = FakePlaybackLog();
+      final launches = LaunchLog();
+      await tester.pumpWidget(
+        _app(
+          FakeRuntime(catalog),
+          playerFactory: _fakeFactory(log),
+          launchPlayer: launches.stub,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(log.lastVid, 'd1-v1');
+
+      log.players.single.finishEpisode();
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(launches.calls, isEmpty);
+      // 留在 feed：上滑即可换下一部剧。
+      final pageView = tester.widget<PageView>(find.byType(PageView));
+      expect(pageView.controller!.page, 0.0);
+    },
+  );
 
   testWidgets('follow writes a favorite into the personal library', (
     tester,
@@ -386,36 +491,6 @@ void main() {
         find.byKey(const ValueKey('feed-player-view-1')),
         findsOneWidget,
       );
-    },
-  );
-
-  testWidgets(
-    'in-episode swipe reuses the same player and auto-plays the next episode',
-    (tester) async {
-      final catalog = _FeedCatalog([
-        CatalogPage([_drama('d1', '剧一')]),
-      ], details: {
-        'd1': _twoEpisodes('d1', '剧一'),
-      });
-      final log = FakePlaybackLog();
-      await tester.pumpWidget(
-        _app(FakeRuntime(catalog), playerFactory: _fakeFactory(log)),
-      );
-      await tester.pumpAndSettle();
-      expect(log.players, hasLength(1));
-
-      await tester.drag(
-        find.byKey(const Key('immersive-feed-picture-0')),
-        const Offset(0, -120),
-      );
-      await tester.pumpAndSettle();
-
-      expect(tester.takeException(), isNull);
-      // 同页切集原地换源：不创建第二个播放器实例。
-      expect(log.players, hasLength(1));
-      expect(log.liveCount, 1);
-      expect(log.lastVid, 'd1-v8');
-      expect(log.opens.last.offset, Duration.zero);
     },
   );
 

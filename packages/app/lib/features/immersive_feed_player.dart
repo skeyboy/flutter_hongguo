@@ -24,6 +24,11 @@ abstract interface class FeedPlayer {
   /// Failures of preparing/opening itself surface through [open]'s future.
   Stream<Object> get failures;
 
+  /// The underlying "completed" flag: true when the currently open media
+  /// reached its natural end; a false value accompanies a new [open] and
+  /// must be ignored by callers.
+  Stream<bool> get completed;
+
   /// Resolve [vid] through `runtime.prepare` and start playing it. A new
   /// [open] supersedes the previous one on the same instance (in-place episode
   /// switch); a superseded call neither throws nor tears the player down.
@@ -82,6 +87,9 @@ class MediaKitFeedPlayer implements FeedPlayer {
 
   @override
   Stream<Object> get failures => _failures.stream;
+
+  @override
+  Stream<bool> get completed => _player.stream.completed;
 
   @override
   Future<void> open(

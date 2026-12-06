@@ -6,7 +6,6 @@ import 'package:hongguo_api/hongguo_api.dart';
 import '../navigation/app_navigation.dart';
 import '../personal/favorite_button.dart';
 import '../platform/runtime.dart';
-import '../playback/episode_swipe.dart';
 import '../widgets/drama_cover.dart';
 import 'immersive_feed_player.dart';
 import 'player_page.dart';
@@ -16,6 +15,36 @@ import 'player_page.dart';
 /// 但本页无权改公用文件，所以缓存只在本页内部持有。
 final Expando<_BrowseSnapshot> _feedCache = Expando<_BrowseSnapshot>();
 
+/// 进入多集连播页（独立播放页）的真实出口：释放内嵌播放器后推入
+/// [PlayerPage]，从 [episodeIndex] 开始播放、[offset] 续播。
+Future<void> pushMultiEpisodePage(
+  BuildContext context,
+  AppRuntime runtime,
+  DramaDetail detail,
+  int episodeIndex,
+  Duration offset,
+) => pushAppPage<void>(
+  context,
+  AppScreen.player,
+  (_) => PlayerPage(
+    runtime: runtime,
+    detail: detail,
+    initialPosition: episodeIndex,
+    initialOffset: offset,
+    resumeLastEpisode: false,
+  ),
+);
+
+/// [ImmersiveFeedPage.launchPlayer] 的签名：context 由卡片在推入时提供。
+typedef FeedMultiEpisodeLaunch =
+    Future<void> Function(
+      BuildContext context,
+      AppRuntime runtime,
+      DramaDetail detail,
+      int episodeIndex,
+      Duration offset,
+    );
+
 class _BrowseSnapshot {
   final List<Drama> items;
   final String? nextCursor;
@@ -23,10 +52,14 @@ class _BrowseSnapshot {
   const _BrowseSnapshot(this.items, this.nextCursor, this.updated);
 }
 
-/// 真沉浸式竖屏短剧 feed：一页一部剧，上下滑切剧，剧内上下滑切集。
+/// 真沉浸式竖屏短剧 feed：一页一部剧，上下滑切剧并自动播放。
 ///
 /// 只消费真实 catalog 数据：题材固定 `short_play`，排序固定 `hot_score`
 /// （上游没有个性化推荐接口，所以顶部只诚实标注「热门」）。
+///
+/// 竖滑语义（推荐 tab 契约）：默认上下滑就是**切剧**——集内切集不占手势，
+/// 多集连播交给独立播放页。当前页的一集自然播完后，若用户没有滑走，feed
+/// 会按「点按进入」的同一条路径自动推入多集连播页，从下一集开始连播。
 ///
 /// 自动播放（契约 §4 的降级口径已被推翻为「带播放器回来」）：feed 级持有
 /// **至多一个** [FeedPlayer] 实例，只属于当前可见页——PageView 多页并存的
@@ -38,10 +71,15 @@ class ImmersiveFeedPage extends StatefulWidget {
     super.key,
     required this.runtime,
     this.playerFactory = createFeedPlayer,
+    this.launchPlayer = pushMultiEpisodePage,
   });
 
   final AppRuntime runtime;
   final FeedPlayerFactory playerFactory;
+
+  /// 「进入多集连播页」的唯一出口：点按卡片、播放按钮与单集播完后的自动
+  /// 续播共用。测试注入替身以避免在 widget 测试里拉起真实播放页。
+  final FeedMultiEpisodeLaunch launchPlayer;
 
   @override
   State<ImmersiveFeedPage> createState() => _ImmersiveFeedPageState();
@@ -72,6 +110,12 @@ class _ImmersiveFeedPageState extends State<ImmersiveFeedPage> {
   int? _playbackErrorPage;
   Object? _playbackError;
 
+  /// 落在翻页过渡期间的自动播放请求：卡片在 `onPageChanged` 之前就完成
+  /// detail 加载并请求开播时，请求不能丢——先记下来，等翻页落定后若落定页
+  /// 正是该请求的页则补放，否则视为滑过丢弃。
+  ({int pageIndex, DramaDetail detail, int episodeIndex, Duration offset})?
+  _deferredPlay;
+
   @override
   void initState() {
     super.initState();
@@ -83,6 +127,7 @@ class _ImmersiveFeedPageState extends State<ImmersiveFeedPage> {
     _scope.cancel();
     // 页面离开是最终释放：入队 pause+dispose，链上的闭包自持引用，
     // 与 State 生命周期解耦。
+    _deferredPlay = null;
     _releasePlayer();
     _pageController.dispose();
     super.dispose();
@@ -234,6 +279,12 @@ class _ImmersiveFeedPageState extends State<ImmersiveFeedPage> {
     // 旧页滑走即释放其播放器；新页的卡片加载完 detail 后经 _requestPlay
     // 排队创建新实例，队列保证创建发生在旧实例释放完成之后。
     _releasePlayer();
+    // 翻页过渡期间被搁置的自动播放请求：落定页正好是它就补放，不是就丢弃。
+    final deferred = _deferredPlay;
+    _deferredPlay = null;
+    if (deferred != null && deferred.pageIndex == index) {
+      _requestPlay(index, deferred.detail, deferred.episodeIndex, deferred.offset);
+    }
     // 末尾那张是加载 / 重试卡，不是一部剧；靠近它就开始下一页。
     if (index >= _items.length - 1) unawaited(_more());
   }
@@ -254,7 +305,17 @@ class _ImmersiveFeedPageState extends State<ImmersiveFeedPage> {
     int episodeIndex,
     Duration offset,
   ) async {
-    if (!mounted || pageIndex != _currentPage) return;
+    if (!mounted) return;
+    // 翻页过渡期的请求不丢：记成待办，由 _onPageChanged 落定后补放或丢弃。
+    if (pageIndex != _currentPage) {
+      _deferredPlay = (
+        pageIndex: pageIndex,
+        detail: detail,
+        episodeIndex: episodeIndex,
+        offset: offset,
+      );
+      return;
+    }
     final episodes = detail.episodes;
     if (episodes.isEmpty || episodeIndex < 0 || episodeIndex >= episodes.length) {
       return;
@@ -298,19 +359,6 @@ class _ImmersiveFeedPageState extends State<ImmersiveFeedPage> {
   Future<void> _suspendPlayback() async {
     _releasePlayer();
     await _playQueue;
-  }
-
-  void _goTo(int index) {
-    if (index < 0 || index >= _items.length || !_pageController.hasClients) {
-      return;
-    }
-    unawaited(
-      _pageController.animateToPage(
-        index,
-        duration: const Duration(milliseconds: 260),
-        curve: Curves.easeOut,
-      ),
-    );
   }
 
   void _retry() {
@@ -420,8 +468,7 @@ class _ImmersiveFeedPageState extends State<ImmersiveFeedPage> {
                         : null,
                     onPlay: _requestPlay,
                     onSuspend: _suspendPlayback,
-                    onNextDrama: () => _goTo(index + 1),
-                    onPreviousDrama: () => _goTo(index - 1),
+                    launchPlayer: widget.launchPlayer,
                   );
                 },
               ),
@@ -429,7 +476,7 @@ class _ImmersiveFeedPageState extends State<ImmersiveFeedPage> {
               top: 12,
               left: 16,
               child: Text(
-                '热门短剧 · 上滑下一集 · 末集进入下一部',
+                '热门短剧 · 上滑下一部 · 点按进入连播',
                 key: Key('immersive-feed-label'),
                 style: TextStyle(
                   color: Colors.white,
@@ -456,8 +503,7 @@ class _FeedCard extends StatefulWidget {
     required this.playbackError,
     required this.onPlay,
     required this.onSuspend,
-    required this.onNextDrama,
-    required this.onPreviousDrama,
+    required this.launchPlayer,
   });
 
   final AppRuntime runtime;
@@ -472,8 +518,9 @@ class _FeedCard extends StatefulWidget {
   final Object? playbackError;
   final FeedPlayRequest onPlay;
   final FeedSuspend onSuspend;
-  final VoidCallback onNextDrama;
-  final VoidCallback onPreviousDrama;
+
+  /// 进入多集连播页的唯一出口（点按/播放按钮/单集播完自动续播共用）。
+  final FeedMultiEpisodeLaunch launchPlayer;
 
   @override
   State<_FeedCard> createState() => _FeedCardState();
@@ -487,10 +534,54 @@ class _FeedCardState extends State<_FeedCard> {
   Object? _error;
   bool _loading = true;
 
+  /// 当前页播放器的「自然播完」订阅：随播放器实例的进出来回挂接。
+  StreamSubscription<bool>? _playerCompleted;
+
+  /// 自动续播已在路上（挂起播放器/推入连播页）时的一次性闸门，防止
+  /// completed 的重复脉冲把用户推进两个连播页。
+  bool _autoContinuing = false;
+
   @override
   void initState() {
     super.initState();
     unawaited(_load());
+  }
+
+  @override
+  void didUpdateWidget(covariant _FeedCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (identical(widget.player, oldWidget.player)) return;
+    _playerCompleted?.cancel();
+    _playerCompleted = null;
+    final player = widget.player;
+    if (player != null) {
+      _playerCompleted = player.completed.listen((finished) {
+        if (finished) unawaited(_autoContinue());
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _playerCompleted?.cancel();
+    _playerCompleted = null;
+    super.dispose();
+  }
+
+  /// 单集自然播完且用户没有滑走：按「点按进入」的同一条路径推入多集连播页，
+  /// 从下一集开始自动连播。末集播完不推页——feed 停在原地，上滑即可换剧。
+  Future<void> _autoContinue() async {
+    if (!mounted || _autoContinuing || widget.player == null) return;
+    final detail = _detail;
+    if (detail == null || detail.episodes.isEmpty) return;
+    final next = _selected + 1;
+    if (next >= detail.episodes.length) return;
+    _autoContinuing = true;
+    try {
+      await _openPlayer(startAt: next);
+    } finally {
+      if (mounted) _autoContinuing = false;
+    }
   }
 
   Future<void> _load() async {
@@ -525,44 +616,24 @@ class _FeedCardState extends State<_FeedCard> {
     }
   }
 
-  /// 集号来自真实 episodes，±1 只在本剧集数范围内移动；越过末集/首集才交给
-  /// PageView 翻剧。EpisodeSwipeArea 只收 touch/stylus，桌面误触不会切集。
-  void _step(int delta) {
-    final episodes = _detail?.episodes;
-    if (episodes == null || episodes.isEmpty) return;
-    final next = _selected + delta;
-    if (next >= episodes.length) {
-      widget.onNextDrama();
-      return;
-    }
-    if (next < 0) {
-      widget.onPreviousDrama();
-      return;
-    }
-    setState(() => _selected = next);
-    // 集内切集后自动播放新集，从头开始（新集没有既定续播位）。
-    widget.onPlay(widget.index, _detail!, next, Duration.zero);
-  }
-
-  /// 点卡片进独立播放页（契约保留的降级出口）。推送前先释放内嵌播放器，
-  /// 否则独立页与 feed 内嵌实例会同时各持一个 libmpv（P2 契约 §4 的根因）。
-  /// 返回后按 playbackStart(selected) 的真实续播位恢复内嵌自动播放。
-  Future<void> _openPlayer() async {
+  /// 点卡片进独立播放页（多集连播）。推送前先释放内嵌播放器，否则独立页与
+  /// feed 内嵌实例会同时各持一个 libmpv（P2 契约 §4 的根因）。返回后按
+  /// playbackStart(selected) 的真实续播位恢复内嵌自动播放。
+  ///
+  /// [startAt] 供单集播完的自动续播使用：直接落到下一集，避免重播刚看完的
+  /// 这一集；点按入口不传，沿用当前选中集与既有续播位。
+  Future<void> _openPlayer({int? startAt}) async {
     final detail = _detail;
-    if (detail == null) return;
+    if (detail == null || detail.episodes.isEmpty) return;
+    final target = (startAt ?? _selected).clamp(0, detail.episodes.length - 1);
     await widget.onSuspend();
     if (!mounted) return;
-    await pushAppPage<void>(
+    await widget.launchPlayer(
       context,
-      AppScreen.player,
-      (_) => PlayerPage(
-        runtime: widget.runtime,
-        detail: detail,
-        initialPosition: _selected,
-        initialOffset:
-            _selected == _resumeIndex ? _resumeOffset : Duration.zero,
-        resumeLastEpisode: false,
-      ),
+      widget.runtime,
+      detail,
+      target,
+      target == _resumeIndex ? _resumeOffset : Duration.zero,
     );
     final library = personalLibraryFor(widget.runtime);
     await library.flush();
@@ -663,13 +734,13 @@ class _FeedCardState extends State<_FeedCard> {
           ),
           if (episodes.isNotEmpty)
             Positioned.fill(
-              child: EpisodeSwipeArea(
-                blocked: () => false,
-                onStep: _step,
-                child: ColoredBox(
-                  key: ValueKey('immersive-feed-picture-${widget.index}'),
-                  color: Colors.transparent,
-                ),
+              // 竖滑不在此拦截：上下滑属于 PageView 切剧。点按进多集连播页，
+              // 与「播放」按钮、单集播完自动续播共用同一条推入路径。
+              child: GestureDetector(
+                key: ValueKey('immersive-feed-picture-${widget.index}'),
+                behavior: HitTestBehavior.opaque,
+                onTap: _openPlayer,
+                child: const SizedBox.expand(),
               ),
             ),
           Positioned(
