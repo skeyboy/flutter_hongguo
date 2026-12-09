@@ -16,6 +16,7 @@ void main() {
     String? hintText,
     VoidCallback? onHintSeen,
     bool reduceMotion = false,
+    bool allowMouse = false,
   }) => MaterialApp(
     home: Builder(
       builder: (context) => MediaQuery(
@@ -27,6 +28,7 @@ void main() {
             onBlocked: onBlocked,
             hintText: hintText,
             onHintSeen: onHintSeen,
+            allowMouse: allowMouse,
             child: const ColoredBox(key: _picture, color: Colors.black),
           ),
         ),
@@ -99,6 +101,50 @@ void main() {
     await mouse.up();
     await mouse.removePointer();
     await tester.pumpAndSettle();
+    expect(steps, isEmpty);
+  });
+
+  /// Mouse drags need an explicit button down/up sequence with the right kind.
+  Future<void> dragWithMouse(
+    WidgetTester tester, {
+    required int button,
+    required Offset delta,
+  }) async {
+    final mouse = await tester.createGesture(
+      kind: PointerDeviceKind.mouse,
+      buttons: button,
+    );
+    await mouse.addPointer(location: const Offset(180, 300));
+    await mouse.down(const Offset(180, 300));
+    await tester.pump(const Duration(milliseconds: 20));
+    await mouse.moveTo(Offset(180, 300) + delta);
+    await tester.pump(const Duration(milliseconds: 20));
+    await mouse.up();
+    await mouse.removePointer();
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('desktop primary mouse drag switches when allowed', (
+    tester,
+  ) async {
+    final steps = <int>[];
+    await tester.pumpWidget(area(onStep: steps.add, allowMouse: true));
+    await dragWithMouse(tester, button: kPrimaryMouseButton, delta: const Offset(0, -120));
+    expect(steps, [1]);
+    await dragWithMouse(tester, button: kPrimaryMouseButton, delta: const Offset(0, 120));
+    expect(steps, [1, -1]);
+  });
+
+  testWidgets('secondary mouse drag and touch default stay untouched', (
+    tester,
+  ) async {
+    final steps = <int>[];
+    await tester.pumpWidget(area(onStep: steps.add, allowMouse: true));
+    await dragWithMouse(tester, button: kSecondaryMouseButton, delta: const Offset(0, -120));
+    expect(steps, isEmpty);
+
+    await tester.pumpWidget(area(onStep: steps.add));
+    await dragWithMouse(tester, button: kPrimaryMouseButton, delta: const Offset(0, -120));
     expect(steps, isEmpty);
   });
 

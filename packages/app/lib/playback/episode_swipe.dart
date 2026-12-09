@@ -17,9 +17,14 @@ class EpisodeSwipeArea extends StatefulWidget {
     this.hintText,
     this.onHintSeen,
     this.hintDuration = const Duration(seconds: 3),
+    this.allowMouse = false,
   });
 
   final Widget child;
+
+  /// 桌面端允许鼠标主键拖拽切集；默认关闭，移动端与既有触屏语义不变。
+  /// 影院模式下画面拖动归窗口，调用方应传 false。
+  final bool allowMouse;
 
   /// True while preparation, an overlay or a remote session owns the picture.
   final bool Function() blocked;
@@ -47,6 +52,12 @@ class _EpisodeSwipeAreaState extends State<EpisodeSwipeArea> {
 
   double _drag = 0;
   bool _finger = false, _hintSeen = false;
+
+  /// 鼠标拖拽走 Listener 原始指针事件，不进手势竞技场：外层播放器控制条
+  /// 的 tap/double-tap 识别器会在竞技场里抢走鼠标 drag（触摸不会）。
+  bool _mouseDragging = false;
+  double _mouseDrag = 0;
+  DateTime? _mouseStartTime;
 
   /// 0 absent, 1 on screen, 2 fading out. The overlay stays mounted while it
   /// fades so the opacity change can animate.
@@ -114,6 +125,46 @@ class _EpisodeSwipeAreaState extends State<EpisodeSwipeArea> {
     if (_finger) _drag += details.delta.dy;
   }
 
+  void _onMouseDown(PointerDownEvent event) {
+    if (!widget.allowMouse ||
+        event.kind != PointerDeviceKind.mouse ||
+        event.buttons & kPrimaryMouseButton == 0) {
+      return;
+    }
+    _mouseDragging = true;
+    _mouseDrag = 0;
+    _mouseStartTime = DateTime.now();
+  }
+
+  void _onMouseMove(PointerMoveEvent event) {
+    if (_mouseDragging) _mouseDrag += event.delta.dy;
+  }
+
+  void _onMouseUp(PointerUpEvent event) {
+    if (!_mouseDragging) return;
+    final drag = _mouseDrag;
+    final elapsed = _mouseStartTime == null
+        ? Duration.zero
+        : DateTime.now().difference(_mouseStartTime!);
+    _mouseDragging = false;
+    _mouseDrag = 0;
+    _mouseStartTime = null;
+    final speed = elapsed.inMilliseconds == 0
+        ? 0.0
+        : drag.abs() / (elapsed.inMilliseconds / 1000);
+    if (drag.abs() <= EpisodeSwipeArea.dragThreshold &&
+        speed <= EpisodeSwipeArea.flingThreshold) {
+      return;
+    }
+    final offset = drag < 0 ? 1 : -1;
+    if (widget.blocked()) {
+      widget.onBlocked?.call(offset);
+      return;
+    }
+    if (_hint != 0) _retireHint();
+    widget.onStep(offset);
+  }
+
   void _onEnd(DragEndDetails details) {
     if (!_finger) return;
     _finger = false;
@@ -144,11 +195,21 @@ class _EpisodeSwipeAreaState extends State<EpisodeSwipeArea> {
     fit: StackFit.expand,
     children: [
       Positioned.fill(
-        child: GestureDetector(
-          onVerticalDragStart: _onStart,
-          onVerticalDragUpdate: _onUpdate,
-          onVerticalDragEnd: _onEnd,
-          child: widget.child,
+        child: Listener(
+          onPointerDown: _onMouseDown,
+          onPointerMove: _onMouseMove,
+          onPointerUp: _onMouseUp,
+          onPointerCancel: (_) {
+            _mouseDragging = false;
+            _mouseDrag = 0;
+            _mouseStartTime = null;
+          },
+          child: GestureDetector(
+            onVerticalDragStart: _onStart,
+            onVerticalDragUpdate: _onUpdate,
+            onVerticalDragEnd: _onEnd,
+            child: widget.child,
+          ),
         ),
       ),
       if (_hint != 0)

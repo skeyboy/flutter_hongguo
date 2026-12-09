@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hongguo_app/playback/episode_swipe.dart';
@@ -27,12 +28,14 @@ class _Harness extends StatefulWidget {
     this.initial = 0,
     this.blocked = false,
     this.log,
+    this.allowMouse = false,
   });
 
   final List<String> vids;
   final int initial;
   final bool blocked;
   final _PlayLog? log;
+  final bool allowMouse;
 
   @override
   State<_Harness> createState() => _HarnessState();
@@ -135,6 +138,7 @@ class _HarnessState extends State<_Harness> {
     home: Scaffold(
       body: EpisodeSwipeArea(
         blocked: () => widget.blocked,
+        allowMouse: widget.allowMouse,
         onStep: _stepByPage,
         child: Stack(
           children: [
@@ -186,6 +190,7 @@ Future<_HarnessState> _pump(
   bool blocked = false,
   _PlayLog? log,
   GlobalKey<_HarnessState>? key,
+  bool allowMouse = false,
 }) async {
   key ??= GlobalKey<_HarnessState>();
   await tester.pumpWidget(
@@ -195,6 +200,7 @@ Future<_HarnessState> _pump(
       initial: initial,
       blocked: blocked,
       log: log,
+      allowMouse: allowMouse,
     ),
   );
   await tester.pumpAndSettle();
@@ -255,6 +261,30 @@ void main() {
     await tester.pumpAndSettle();
     expect(state.position, 1);
     expect(log.vids, ['v2']);
+  });
+
+  testWidgets('desktop primary mouse drag pages and plays once', (
+    tester,
+  ) async {
+    final log = _PlayLog();
+    final state = await _pump(tester, log: log, allowMouse: true);
+    final mouse = await tester.createGesture(
+      kind: PointerDeviceKind.mouse,
+      buttons: kPrimaryMouseButton,
+    );
+    await mouse.addPointer(location: const Offset(180, 300));
+    await mouse.down(const Offset(180, 300));
+    await tester.pump(const Duration(milliseconds: 20));
+    await mouse.moveTo(const Offset(180, 160));
+    await tester.pump(const Duration(milliseconds: 20));
+    await mouse.up();
+    await mouse.removePointer();
+    await tester.pumpAndSettle();
+
+    expect(state.position, 1);
+    expect(state.page.page, 1.0);
+    expect(log.vids, ['v2']);
+    expect(state.animating, isFalse);
   });
 
   testWidgets(

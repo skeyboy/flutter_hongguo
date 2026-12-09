@@ -1567,7 +1567,13 @@ class _PlayerPageState extends State<PlayerPage>
 
   void _swipeDropped(int offset) {
     // Dropping a flick silently would read as a broken gesture.
-    if (castActive) _fleetingNotice('投屏中请在投屏页或悬浮窗切换剧集');
+    if (castActive) {
+      _fleetingNotice('投屏中请在投屏页或悬浮窗切换剧集');
+      return;
+    }
+    if (preparing && desktopHost) {
+      _fleetingNotice('正在准备播放，稍后再切换');
+    }
   }
 
   String? _swipeHint() {
@@ -1603,6 +1609,8 @@ class _PlayerPageState extends State<PlayerPage>
 
   Widget _touchVideo() => EpisodeSwipeArea(
     blocked: _swipeBlocked,
+    // 桌面鼠标主键拖拽也能切集；影院模式画面拖动留给窗口拖动。
+    allowMouse: desktopHost && !theater,
     onStep: _stepByPage,
     onBlocked: _swipeDropped,
     hintText: _swipeHint(),
