@@ -75,8 +75,15 @@ void main() {
       window.sync(position: 1, quality: 'best', count: 3, enabled: true);
       expect(runtime.jobs['2_best']!.released, isTrue);
       expect(retained!.released, isFalse);
-      expect(runtime.calls, ['2_best', '3_best', '4_best', '5_best']);
-      expect(window.total, 3);
+      // 双向窗口：滑到 position=1 后同时预热上一集（1_best）与后续三集。
+      expect(runtime.calls, [
+        '2_best',
+        '3_best',
+        '4_best',
+        '1_best',
+        '5_best',
+      ]);
+      expect(window.total, 4);
       expect(window.ready, 2);
     },
   );
@@ -84,8 +91,9 @@ void main() {
     'five-episode window is bounded at series end and disable cancels all',
     () {
       window.sync(position: 7, quality: 'best', count: 5, enabled: true);
-      expect(runtime.calls, ['9_best', '10_best']);
-      expect(window.total, 2);
+      // 双向窗口还会预热上一集 7_best，随后才在剧尾截断到 10_best。
+      expect(runtime.calls, ['7_best', '9_best', '10_best']);
+      expect(window.total, 3);
       window.sync(position: 7, quality: 'best', count: 5, enabled: false);
       expect(window.total, 0);
       expect(
