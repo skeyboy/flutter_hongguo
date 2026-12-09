@@ -26,6 +26,7 @@ import '../widgets/hover_glow.dart';
 import '../widgets/hover_peek.dart';
 import '../widgets/horizontal_wheel.dart';
 import '../widgets/sort_menu.dart';
+import '../widgets/scroll_edge_shortcuts.dart';
 
 export '../widgets/brand.dart';
 export '../widgets/drama_card.dart';
@@ -122,6 +123,7 @@ class _LibraryPageState extends LibraryPageStateBase {
   /// The list of one feed record, looked up through the record itself. A late
   /// response and a pending debounce only ever know the record they belong to.
   ScrollController scrollOf(_ThemeFeed feed) => scrollAt(feed);
+
 
   PageController levelAt(int pane, String slot) =>
       levelScroll[pane]!.putIfAbsent(
@@ -3514,7 +3516,9 @@ class _LibraryPageState extends LibraryPageStateBase {
     _enterLevel2(f);
     // 入口卡借的那一份榜单内容，从这一页第一次铺出来时就开始要（§4）。
     if (pane == 0 && !desktopHost) _warmRankEntry();
-    return RefreshIndicator(
+    return ScrollEdgeShortcuts(
+      controller: scrollOf(f),
+      child: RefreshIndicator(
       onRefresh: () => _reload(f, refreshThemes: false, force: true),
       key: ValueKey(
         'catalog-results-${paneName(pane)}-$slot-${level2Slug(level2)}',
@@ -3723,6 +3727,7 @@ class _LibraryPageState extends LibraryPageStateBase {
             ),
           const SliverToBoxAdapter(child: SizedBox(height: 24)),
         ],
+      ),
       ),
     );
   }

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hongguo_api/hongguo_api.dart';
 import 'package:hongguo_app/features/immersive_feed_page.dart';
@@ -403,6 +404,41 @@ void main() {
         matching: find.byKey(const Key('immersive-feed-resume-0')),
       ),
       findsOneWidget,
+    );
+  });
+
+  testWidgets('PageUp/PageDown switch dramas just like vertical swipes', (
+    tester,
+  ) async {
+    final catalog = _FeedCatalog([
+      CatalogPage([_drama('d1', '剧一'), _drama('d2', '剧二')]),
+    ], details: {
+      'd1': _twoEpisodes('d1', '剧一'),
+      'd2': DramaDetail(
+        Drama(id: 'd2', title: '剧二', episodeCount: 1),
+        [Episode(vid: 'd2-v9', index: 9)],
+      ),
+    });
+    final log = FakePlaybackLog();
+    await tester.pumpWidget(
+      _app(FakeRuntime(catalog), playerFactory: _fakeFactory(log)),
+    );
+    await tester.pumpAndSettle();
+    expect(log.lastVid, 'd1-v7');
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<PageView>(find.byType(PageView)).controller!.page,
+      1.0,
+    );
+    expect(log.lastVid, 'd2-v9');
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.pageUp);
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<PageView>(find.byType(PageView)).controller!.page,
+      0.0,
     );
   });
 

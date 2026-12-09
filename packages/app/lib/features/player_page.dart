@@ -6,6 +6,7 @@ import 'package:hongguo_tv/hongguo_tv.dart';
 
 import 'dart:async';
 
+import 'package:flutter/gestures.dart' show kBackMouseButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:hongguo_api/hongguo_api.dart';
@@ -37,6 +38,13 @@ import '../cast/cast_service.dart';
 import 'settings_page.dart';
 
 const bool softwareVideo = bool.fromEnvironment('HONGGUO_SOFTWARE_VIDEO');
+
+/// 影院模式与紧凑屏都不挂侧栏 EpisodeWorkspace，选集按钮必须走底部面板。
+bool useEpisodeSheet({required bool compact, required bool theater}) =>
+    compact || theater;
+
+/// PointerEvent.buttons 是位掩码：鼠标后退键按下时对应位被置起。
+bool isBackMouseButton(int buttons) => buttons & kBackMouseButton != 0;
 
 class PlayerPage extends StatefulWidget {
   final AppRuntime runtime;
@@ -122,6 +130,9 @@ class _PlayerPageState extends State<PlayerPage>
 
   /// 剧院模式：隐藏顶栏与侧栏选集，画面铺满；与全屏互斥。
   bool theater = false;
+
+  /// 最近一次从解码器拿到的视频尺寸：影院模式据此把窗口调成无黑边比例。
+  int? _videoWidth, _videoHeight;
   bool hasPlayed = false, returnEligible = false, recommendationOpen = false;
   int _recommendationTicket = 0;
   Timer? returnTimer;
@@ -449,6 +460,19 @@ class _PlayerPageState extends State<PlayerPage>
       player.stream.position.listen((value) {
         if (value > Duration.zero) _resumeSnapshotOffset = Duration.zero;
         if (player.state.playing) _saveHistory();
+      }),
+    );
+    // 影院模式的无黑边窗口跟随真实视频比例（首帧之后才拿到尺寸）。
+    subscriptions.add(
+      player.stream.width.listen((value) {
+        _videoWidth = value;
+        _applyTheaterAspect();
+      }),
+    );
+    subscriptions.add(
+      player.stream.height.listen((value) {
+        _videoHeight = value;
+        _applyTheaterAspect();
       }),
     );
     subscriptions.add(
@@ -1237,6 +1261,7 @@ class _PlayerPageState extends State<PlayerPage>
   @override
   void dispose() {
     macPlaybackRoutes.unsubscribe(this);
+    if (theater) _leaveTheaterChrome();
     unawaited(screenWakeLock.dispose());
     autoNextRecovery.dispose();
     unawaited(MacWindow.releasePlayer(this));
@@ -1455,13 +1480,30 @@ class _PlayerPageState extends State<PlayerPage>
     compactControls.currentState?.show();
   }
 
+  /// 退出剧院模式时恢复原生标题栏和窗口比例锁；重复调用是安全的。
+  void _leaveTheaterChrome() {
+    if (!desktopHost) return;
+    unawaited(DesktopWindow.setTitleBarHidden(false));
+    unawaited(DesktopWindow.resetVideoAspect());
+  }
+
+  void _applyTheaterAspect() {
+    if (!theater || !desktopHost) return;
+    final width = _videoWidth, height = _videoHeight;
+    if (width == null || height == null || width <= 0 || height <= 0) return;
+    unawaited(DesktopWindow.fitVideoAspect(width / height));
+  }
+
   /// T 键切换剧院模式。进入前若已在全屏则先退出，保证两者互斥。
   void _toggleTheater() {
     if (theater) {
       _redraw(() => theater = false);
+      _leaveTheaterChrome();
     } else {
       if (fullscreen) unawaited(_setFullscreen(false));
       _redraw(() => theater = true);
+      if (desktopHost) unawaited(DesktopWindow.setTitleBarHidden(true));
+      _applyTheaterAspect();
     }
     compactControls.currentState?.show();
   }
@@ -2055,6 +2097,7 @@ class _PlayerPageState extends State<PlayerPage>
         // 剧院与全屏互斥：进入全屏即退出剧院。
         if (value) theater = false;
       });
+      if (value) _leaveTheaterChrome();
       try {
         await platformPlayback.setDesktopFullscreen(value);
       } on TimeoutException {
@@ -2085,6 +2128,7 @@ class _PlayerPageState extends State<PlayerPage>
         fullscreen = value;
         if (value) theater = false;
       });
+      if (value) _leaveTheaterChrome();
     }
     compactControls.currentState?.show();
   }
@@ -2127,6 +2171,7 @@ class _PlayerPageState extends State<PlayerPage>
     } else if (theater) {
       // Esc 在剧院模式下先退剧院，而不是退出播放器。
       _redraw(() => theater = false);
+      _leaveTheaterChrome();
       compactControls.currentState?.show();
     } else if (episodeWorkspace.currentState?.visible == true) {
       episodeWorkspace.currentState?.hide();
@@ -2355,7 +2400,9 @@ class _PlayerPageState extends State<PlayerPage>
       }
       void episodes() {
         compactControls.currentState?.show();
-        if (compact) {
+        // 剧院模式没有挂侧栏 EpisodeWorkspace，选集按钮改走底部选集面板，
+        // 否则 currentState 为 null，点按看起来毫无反应。
+        if (useEpisodeSheet(compact: compact, theater: theater)) {
           _openEpisodes();
         } else {
           episodeWorkspace.currentState?.toggle();
@@ -2374,7 +2421,14 @@ class _PlayerPageState extends State<PlayerPage>
                 : ControlSurface.desktopNarrow);
       final chrome = CompactControls(
         key: compactControls,
-        video: _touchVideo(),
+        // 影院模式窗口标题栏已隐藏：按住画面左键拖动即移动整个播放器窗口。
+        video: theater && desktopHost
+            ? GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onPanStart: (_) => unawaited(DesktopWindow.startDrag()),
+                child: _touchVideo(),
+              )
+            : _touchVideo(),
         // 剧院模式隐藏顶栏（返回/窗口按钮），靠 T / Esc 或控制条按钮还原。
         header: theater ? null : _title(),
         playing: playing,
@@ -2555,6 +2609,8 @@ class _PlayerPageState extends State<PlayerPage>
           // Back belongs to the topmost layer, even while its editor or button
           // owns focus. The macOS native transition handler remains unchanged.
           if (!macHost) const SingleActivator(LogicalKeyboardKey.escape): _back,
+          // Backspace is the keyboard equivalent of the mouse back button.
+          const SingleActivator(LogicalKeyboardKey.backspace): _back,
         },
         child: Focus(
           focusNode: playbackFocus,
@@ -2568,11 +2624,18 @@ class _PlayerPageState extends State<PlayerPage>
             onPopInvokedWithResult: (didPop, _) {
               if (!didPop) _back();
             },
-            child: AnnotatedRegion<SystemUiOverlayStyle>(
-              value: SystemUiOverlayStyle.light,
-              child: Theme(
-                data: playbackTheme,
-                child: Scaffold(backgroundColor: Colors.black, body: picture),
+            // 鼠标侧键（后退键）与 Esc/Backspace 同语义：交给同一套分层
+            // 返回裁决，先关面板/剧院，最后才退页面。
+            child: Listener(
+              onPointerDown: (event) {
+                if (isBackMouseButton(event.buttons)) _back();
+              },
+              child: AnnotatedRegion<SystemUiOverlayStyle>(
+                value: SystemUiOverlayStyle.light,
+                child: Theme(
+                  data: playbackTheme,
+                  child: Scaffold(backgroundColor: Colors.black, body: picture),
+                ),
               ),
             ),
           ),

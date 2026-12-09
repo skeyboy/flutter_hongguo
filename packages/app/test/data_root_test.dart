@@ -35,4 +35,11 @@ void main() {
     expect(portableMarkerName, 'PORTABLE');
     expect(portableDataDirName, 'HongguoData');
   });
+
+  test('海报缓存跟随自定义缓存目录，未配置时保留历史路径', () {
+    final root = Directory('/tmp/hongguo-data');
+    final custom = Directory('/mnt/media/hongguo-cache');
+    expect(artworkDirectoryFor(root, custom).path, '${custom.path}/artwork-cache');
+    expect(artworkDirectoryFor(root, null).path, '${root.path}/artwork-cache');
+  });
 }

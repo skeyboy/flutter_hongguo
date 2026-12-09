@@ -11,6 +11,15 @@ import 'windows_window.dart';
 /// 一处封装桌面窗口动作：macOS 走自绘 caption 的原生 channel，
 /// Windows/Linux 走 window_manager。移动端与 Web 是 no-op，避免调用方散布
 /// 平台判断；plugin/原生窗口缺失时吞掉异常，widget 测试可直接点按钮。
+/// 按视频比例计算影院窗口的新矩形：宽度不变、高度 = 宽度/比例。
+/// 比例异常或算出的高度明显不可用（未取到视频尺寸）时返回 null，保持原窗口。
+Rect? videoFitBounds(Rect bounds, double ratio) {
+  if (!ratio.isFinite || ratio <= 0 || ratio > 10) return null;
+  final height = bounds.width / ratio;
+  if (height < 200 || height > 4096) return null;
+  return Rect.fromLTWH(bounds.left, bounds.top, bounds.width, height);
+}
+
 abstract final class DesktopWindow {
   static Future<void> _windows(
     Future<void> Function() action, {
@@ -59,6 +68,52 @@ abstract final class DesktopWindow {
   static Future<void> show() {
     if (macHost) return MacWindow.invoke('show');
     return _windows(() => windowManager.show(), available: desktopHost);
+  }
+
+  /// 影院模式隐藏原生标题栏（macOS 自绘 caption 已由播放器顶栏承担，
+  /// 顶栏进入影院时单独隐藏），退出影院模式时恢复。
+  static Future<void> setTitleBarHidden(bool hidden) {
+    if (!desktopHost || macHost) return Future.value();
+    return _windows(
+      () => windowManager.setTitleBarStyle(
+        hidden ? TitleBarStyle.hidden : TitleBarStyle.normal,
+      ),
+      available: desktopHost,
+    );
+  }
+
+  /// 视频区域按住左键拖动窗口：macOS 走自绘 caption 的 drag channel，
+  /// Windows/Linux 由 window_manager 在指针按下期间发起系统拖动。
+  static Future<void> startDrag() {
+    if (macHost) return MacWindow.invoke('drag');
+    return _windows(() => windowManager.startDragging(), available: desktopHost);
+  }
+
+  /// 按视频宽高比调整窗口高度并锁比例：宽度不变、高度改为 width/ratio，
+  /// 使画面铺满窗口且不再出现黑边。比例尚未拿到（0/异常）时保持原样。
+  static Future<void> fitVideoAspect(double ratio) {
+    if (!ratio.isFinite || ratio <= 0 || ratio > 10 || !desktopHost || macHost) {
+      return Future.value();
+    }
+    return _windows(() async {
+      if (await windowManager.isMaximized()) {
+        await windowManager.unmaximize();
+      }
+      final bounds = await windowManager.getBounds();
+      final fitted = videoFitBounds(bounds, ratio);
+      if (fitted == null) return;
+      await windowManager.setBounds(fitted);
+      await windowManager.setAspectRatio(ratio);
+    }, available: desktopHost);
+  }
+
+  /// 退出影院模式时解除比例锁定，避免后续普通浏览被视频比例绑住。
+  static Future<void> resetVideoAspect() {
+    if (!desktopHost || macHost) return Future.value();
+    return _windows(
+      () => windowManager.setAspectRatio(0),
+      available: desktopHost,
+    );
   }
 
   /// 退出程序：窗口行为偏好里的显式退出，与托盘右键「退出」同语义。

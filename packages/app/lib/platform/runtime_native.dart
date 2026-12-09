@@ -62,6 +62,8 @@ Future<AppRuntime> createRuntime() async {
     root,
     store,
     cacheDirectory: configuredCache,
+    // 海报缓存与媒体缓存同目录迁徙；未自定义时保持历史路径不变。
+    artworkDirectory: artworkDirectoryFor(root, configuredCache),
     portableMode: dataRoot.portable,
   );
   try {
@@ -186,6 +188,10 @@ class NativeRuntime
   /// disagree about where a published file lives.
   final Directory cacheDirectory;
 
+  /// Posters live next to the media cache (or at the legacy data-root path
+  /// when no custom cache directory is configured).
+  final Directory artworkDirectory;
+
   /// True when data is kept next to the executable (portable ZIP).
   final bool portableMode;
 
@@ -193,9 +199,12 @@ class NativeRuntime
     Directory root,
     this.store, {
     Directory? cacheDirectory,
+    Directory? artworkDirectory,
     this.portableMode = false,
   }) : cacheDirectory =
-           cacheDirectory ?? Directory('${root.path}/media-cache') {
+           cacheDirectory ?? Directory('${root.path}/media-cache'),
+       artworkDirectory =
+           artworkDirectory ?? Directory('${root.path}/artwork-cache') {
     personalLibrary = PersonalLibrary(
       backend: FilePreferencesBackend(
         File('${root.path}/personal-library.json'),
@@ -207,7 +216,7 @@ class NativeRuntime
     searchHistory = SearchHistory(
       backend: FilePreferencesBackend(File('${root.path}/search-history.json')),
     );
-    _artwork = ArtworkCache(Directory('${root.path}/artwork-cache'));
+    _artwork = ArtworkCache(this.artworkDirectory);
     _playbackDevices = PlaybackDeviceRegistry(dio: _dio);
     _rebuildClients();
     _downloads = NativeDownloads(

@@ -62,5 +62,10 @@ Future<({Directory root, bool portable})> currentDataRoot() async {
   return decision;
 }
 
+/// 海报缓存目录：跟随自定义媒体缓存目录一起迁移；未配置时沿用数据根下
+/// 的历史路径（`artwork-cache`），已有海报无需搬迁。
+Directory artworkDirectoryFor(Directory root, Directory? configuredCache) =>
+    Directory('${(configuredCache ?? root).path}/artwork-cache');
+
 /// 设置页展示用：当前是便携模式还是系统数据目录。
 Future<bool> isPortableMode() async => (await currentDataRoot()).portable;

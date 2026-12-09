@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:hongguo_api/hongguo_api.dart';
 
 import '../navigation/app_navigation.dart';
@@ -361,6 +362,21 @@ class _ImmersiveFeedPageState extends State<ImmersiveFeedPage> {
     await _playQueue;
   }
 
+  /// 键盘 PgUp/PgDn 与手势上下滑等价：切到上/下一部剧，自动播放由落定后
+  /// 的卡片加载流程负责。
+  void _pageBy(int delta) {
+    if (!_pageController.hasClients) return;
+    final current = _currentPage + delta;
+    if (current < 0 || current >= _items.length) return;
+    unawaited(
+      _pageController.animateToPage(
+        current,
+        duration: const Duration(milliseconds: 260),
+        curve: Curves.easeOut,
+      ),
+    );
+  }
+
   void _retry() {
     setState(() {
       _error = null;
@@ -447,30 +463,41 @@ class _ImmersiveFeedPageState extends State<ImmersiveFeedPage> {
                   message: '暂无热门短剧，请稍后重试',
                 )
             else
-              PageView.builder(
-                key: const Key('immersive-feed-page-view'),
-                controller: _pageController,
-                scrollDirection: Axis.vertical,
-                itemCount: items.length + (hasTail ? 1 : 0),
-                onPageChanged: _onPageChanged,
-                itemBuilder: (context, index) {
-                  if (index >= items.length) return _tail();
-                  return _FeedCard(
-                    key: ValueKey('immersive-feed-card-state-$index'),
-                    runtime: widget.runtime,
-                    drama: items[index],
-                    index: index,
-                    scope: _scope,
-                    // 只有当前页拿得到播放器；离屏页 build 的是纯静态卡。
-                    player: _playerIndex == index ? _player : null,
-                    playbackError: _playbackErrorPage == index
-                        ? _playbackError
-                        : null,
-                    onPlay: _requestPlay,
-                    onSuspend: _suspendPlayback,
-                    launchPlayer: widget.launchPlayer,
-                  );
+              CallbackShortcuts(
+                bindings: {
+                  const SingleActivator(LogicalKeyboardKey.pageDown): () =>
+                      _pageBy(1),
+                  const SingleActivator(LogicalKeyboardKey.pageUp): () =>
+                      _pageBy(-1),
                 },
+                child: Focus(
+                  autofocus: true,
+                  child: PageView.builder(
+                    key: const Key('immersive-feed-page-view'),
+                    controller: _pageController,
+                    scrollDirection: Axis.vertical,
+                    itemCount: items.length + (hasTail ? 1 : 0),
+                    onPageChanged: _onPageChanged,
+                    itemBuilder: (context, index) {
+                      if (index >= items.length) return _tail();
+                      return _FeedCard(
+                        key: ValueKey('immersive-feed-card-state-$index'),
+                        runtime: widget.runtime,
+                        drama: items[index],
+                        index: index,
+                        scope: _scope,
+                        // 只有当前页拿得到播放器；离屏页 build 的是纯静态卡。
+                        player: _playerIndex == index ? _player : null,
+                        playbackError: _playbackErrorPage == index
+                            ? _playbackError
+                            : null,
+                        onPlay: _requestPlay,
+                        onSuspend: _suspendPlayback,
+                        launchPlayer: widget.launchPlayer,
+                      );
+                    },
+                  ),
+                ),
               ),
             const Positioned(
               top: 12,
