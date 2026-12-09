@@ -53,6 +53,11 @@ class PrefetchWindow {
     if (_disposed) return;
     final wanted = <String, Episode>{};
     if (enabled) {
+      // 双向窗口：向下滑动切上一集时同样要有已就绪的源，不再只预热后方。
+      final previous = position - 1;
+      if (previous >= 0 && previous < episodes.length) {
+        wanted['${episodes[previous].vid}_$quality'] = episodes[previous];
+      }
       for (
         var i = position + 1;
         i < episodes.length && i <= position + count;

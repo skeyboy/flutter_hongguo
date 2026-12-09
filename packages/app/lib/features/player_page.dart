@@ -237,6 +237,13 @@ class _PlayerPageState extends State<PlayerPage>
   late int position;
   int generation = 0;
 
+  /// 竖版切集页：页面只承载每集的遮罩，Video 单实例始终留在 Stack 底层。
+  /// 物理滚动关闭，翻页完全由 EpisodeSwipeArea 的阈值手势经 [_stepByPage] 驱动。
+  late PageController _pageController;
+  int _pageAnimationToken = 0;
+  bool _pageAnimating = false, _syncingPage = false;
+  static const Duration _pageStepDuration = Duration(milliseconds: 220);
+
   /// 当前正在播放的剧详情。跨源自动回退命中后整体换成备选源的详情
   /// （剧名、集列表随之切换），失败兜底路径保持构造入参不变。
   late DramaDetail _detail;
@@ -375,6 +382,10 @@ class _PlayerPageState extends State<PlayerPage>
       );
     }
     position = widget.initialPosition;
+    _pageController = PageController(
+      initialPage: position,
+      viewportFraction: 1,
+    );
     _resumeOffset = widget.initialOffset;
     final preferences = settingsFor(widget.runtime);
     cachedPreference = widget.cachedQuality ?? preferences.defaultQuality;
@@ -480,6 +491,33 @@ class _PlayerPageState extends State<PlayerPage>
     _configurePlatform();
     subscriptions.add(player.stream.completed.listen(_completed));
     _play(position, resumeSeries: widget.resumeLastEpisode);
+  }
+
+  @override
+  void didUpdateWidget(covariant PlayerPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (identical(oldWidget.detail, widget.detail)) return;
+    final next = widget.detail.episodes;
+    if (next.isEmpty) return;
+    final previous = oldWidget.detail.episodes;
+    final oldVid = previous.isEmpty
+        ? null
+        : previous[position.clamp(0, previous.length - 1).toInt()].vid;
+    var target = position.clamp(0, next.length - 1).toInt();
+    // 集列表换了源时按 vid 对齐，裸集号会把用户带到另一集。
+    if (oldVid != null) {
+      final found = next.indexWhere((episode) => episode.vid == oldVid);
+      if (found >= 0) target = found;
+    }
+    if (target != position || !identical(_detail, widget.detail)) {
+      _redraw(() {
+        _detail = widget.detail;
+        position = target;
+      });
+    }
+    prefetch.retarget(widget.detail.episodes);
+    _syncPrefetch();
+    _syncPageTo(target);
   }
 
   void _completed(bool value) {
@@ -926,6 +964,7 @@ class _PlayerPageState extends State<PlayerPage>
       progress = const PreparationProgress('正在准备');
       preparationStages.clear();
     });
+    _syncPageTo(selected);
     try {
       // Close the old data source before releasing the cache pin (Windows too).
       if (tvBuild) {
@@ -952,7 +991,10 @@ class _PlayerPageState extends State<PlayerPage>
         );
         selected = start.index;
         if (_resumeOffset == Duration.zero) _resumeOffset = start.offset;
-        if (position != selected) _redraw(() => position = selected);
+        if (position != selected) {
+          _redraw(() => position = selected);
+          _syncPageTo(selected);
+        }
       } catch (_) {
         if (mounted) _redraw(() => playbackNotice = '观看记录暂不可用，将从头播放');
       }
@@ -1218,6 +1260,8 @@ class _PlayerPageState extends State<PlayerPage>
     prefetch.dispose();
     panelRevision.dispose();
     episodesScroll.dispose();
+    _pageAnimationToken++;
+    _pageController.dispose();
     for (final subscription in subscriptions) {
       subscription.cancel();
     }
@@ -1288,6 +1332,9 @@ class _PlayerPageState extends State<PlayerPage>
 
   void _selectEpisode(int index) {
     autoNextRecovery.cancel();
+    // 选集/按钮/连播等所有直接切集入口都无动画对齐 PageView，
+    // 保证 position 与页面始终一致，也不与手势动画抢同一个 ScrollPosition。
+    _syncPageTo(index);
     _play(index);
     episodeWorkspace.currentState?.selected();
     compactControls.currentState?.hide();
@@ -1302,6 +1349,72 @@ class _PlayerPageState extends State<PlayerPage>
       return;
     }
     _fleetingNotice(offset > 0 ? '已经是最后一集' : '已经是第一集');
+  }
+
+  /// PageView 与 [position] 的单向同步：只做无动画 jump，打断在途翻页。
+  void _syncPageTo(int index) {
+    final count = detail.episodes.length;
+    final target = count == 0 ? 0 : index.clamp(0, count - 1).toInt();
+    _pageAnimationToken++;
+    _pageAnimating = false;
+    if (!_pageController.hasClients) {
+      // 首帧之前/无 PageView 的分支（TV、PiP）：把初始页留在控制器上，
+      // 待 PageView 挂载后直接落在正确剧集，不回退第 0 集。
+      if (_pageController.initialPage != target) {
+        _pageController.dispose();
+        _pageController = PageController(
+          initialPage: target,
+          viewportFraction: 1,
+        );
+      }
+      return;
+    }
+    if ((_pageController.page?.round() ?? target) != target) {
+      // jumpToPage 会同步派发 onPageChanged；标记后忽略，避免重入 _play。
+      _syncingPage = true;
+      try {
+        _pageController.jumpToPage(target);
+      } finally {
+        _syncingPage = false;
+      }
+    }
+  }
+
+  /// EpisodeSwipeArea 的 onStep：阈值手势只驱动 PageView 动画。
+  Future<void> _stepByPage(int offset) async {
+    if (_pageAnimating) return;
+    autoNextRecovery.cancel();
+    final target = position + offset;
+    if (target < 0 || target >= detail.episodes.length) {
+      _fleetingNotice(offset > 0 ? '已经是最后一集' : '已经是第一集');
+      return;
+    }
+    // PiP/TV 分支没有 PageView，沿用原来的直接切集，不创建页面。
+    if (!_pageController.hasClients) {
+      _step(offset);
+      return;
+    }
+    _pageAnimating = true;
+    final token = ++_pageAnimationToken;
+    try {
+      await _pageController.animateToPage(
+        target,
+        duration: _pageStepDuration,
+        curve: Curves.easeOutCubic,
+      );
+    } catch (_) {
+      if (token == _pageAnimationToken) _pageAnimating = false;
+      return;
+    }
+    if (token != _pageAnimationToken || !mounted) return;
+    _pageAnimating = false;
+    // 落定后才切播放源；动画中途的 onPageChanged 被忽略，一次手势只 _play 一次。
+    _onEpisodePageChanged(target);
+  }
+
+  void _onEpisodePageChanged(int index) {
+    if (_syncingPage || _pageAnimating || index == position) return;
+    _selectEpisode(index);
   }
 
   /// `playbackNotice` otherwise survives until the next episode loads, which a
@@ -1448,25 +1561,56 @@ class _PlayerPageState extends State<PlayerPage>
 
   Widget _touchVideo() => EpisodeSwipeArea(
     blocked: _swipeBlocked,
-    onStep: _step,
+    onStep: _stepByPage,
     onBlocked: _swipeDropped,
     hintText: _swipeHint(),
     onHintSeen: _episodeHintSeen,
-    child: _video(),
+    child: ColoredBox(
+      color: Colors.black,
+      child: Stack(
+        children: [
+          Positioned.fill(child: _videoSurface()),
+          Positioned.fill(
+            child: PageView.builder(
+              key: const ValueKey('player-episode-page-view'),
+              controller: _pageController,
+              scrollDirection: Axis.vertical,
+              // 手势由 EpisodeSwipeArea 独占，PageView 自身不吸附滚动。
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: detail.episodes.length,
+              onPageChanged: _onEpisodePageChanged,
+              itemBuilder: (_, index) => _episodePageOverlay(index),
+            ),
+          ),
+        ],
+      ),
+    ),
   );
 
+  /// 唯一的 Video 实例，永不随翻页重建；PiP 分支也复用它。
+  Widget _videoSurface() => Video(
+    controller: controller,
+    // This page owns the background/PiP policy.
+    pauseUponEnteringBackgroundMode: false,
+    controls: NoVideoControls,
+  );
+
+  /// PiP/系统悬浮窗的简化页：没有 PageView，只摆当前集的遮罩。
   Widget _video() => ColoredBox(
     color: Colors.black,
     child: Stack(
       children: [
-        Positioned.fill(
-          child: Video(
-            controller: controller,
-            // This page owns the background/PiP policy.
-            pauseUponEnteringBackgroundMode: false,
-            controls: NoVideoControls,
-          ),
-        ),
+        Positioned.fill(child: _videoSurface()),
+        _episodePageOverlay(position),
+      ],
+    ),
+  );
+
+  /// 只有当前集显示准备/失败层，其它页保持透明，Video 始终在底层。
+  Widget _episodePageOverlay(int index) {
+    if (index != position) return const SizedBox.expand();
+    return Stack(
+      children: [
         if (preparing)
           Positioned.fill(
             child: ColoredBox(
@@ -1609,8 +1753,8 @@ class _PlayerPageState extends State<PlayerPage>
             ),
           ),
       ],
-    ),
-  );
+    );
+  }
 
   /// The wide surfaces put 清晰度 in the control bar; the tall ones have no room
   /// for it there, so the episode panel keeps its dropdown. One entry per state,

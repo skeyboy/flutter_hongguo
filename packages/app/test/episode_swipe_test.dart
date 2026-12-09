@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -190,4 +192,275 @@ void main() {
     expect(find.text(_hint), findsOneWidget);
     expect(seen, 0);
   });
+
+  // ---- PageView-driven episode switching (player-pageview contract) ----
+  //
+  // The host page wires EpisodeSwipeArea.onStep to a PageController instead of
+  // calling _play directly. This harness mirrors that public wiring so the
+  // threshold/fling/edge/animation rules can be tested without a real player.
+
+  const pageViewKey = ValueKey('test-player-pageview');
+  const surfaceKey = ValueKey('test-single-video-surface');
+
+  Future<_PagedSwipeState> pumpPaged(
+    WidgetTester tester, {
+    int count = 3,
+    int initial = 0,
+    bool blocked = false,
+    ValueChanged<int>? onPlay,
+    ValueChanged<String>? onNotice,
+  }) async {
+    final key = GlobalKey<_PagedSwipeState>();
+    await tester.pumpWidget(
+      _PagedSwipe(
+        key: key,
+        count: count,
+        initial: initial,
+        blocked: blocked,
+        onPlay: onPlay,
+        onNotice: onNotice,
+      ),
+    );
+    await tester.pumpAndSettle();
+    return key.currentState!;
+  }
+
+  testWidgets('vertical PageView has full viewport and one video surface', (
+    tester,
+  ) async {
+    final state = await pumpPaged(tester, count: 3);
+    final pageView = tester.widget<PageView>(find.byKey(pageViewKey));
+    expect(pageView.scrollDirection, Axis.vertical);
+    expect(pageView.controller?.viewportFraction, 1.0);
+    expect(pageView.childrenDelegate.estimatedChildCount, 3);
+    expect(pageView.physics, isA<NeverScrollableScrollPhysics>());
+    expect(find.byKey(surfaceKey), findsOneWidget);
+    expect(state.position, 0);
+  });
+
+  testWidgets('a full drag animates to the adjacent episode and plays once', (
+    tester,
+  ) async {
+    final played = <int>[];
+    final state = await pumpPaged(tester, count: 3, onPlay: played.add);
+    await tester.drag(find.byKey(_picture), const Offset(0, -120));
+    await tester.pumpAndSettle();
+    expect(state.position, 1);
+    expect(state.controller.page, 1.0);
+    expect(played, [1]);
+  });
+
+  testWidgets('sub-threshold gestures leave the current page alone', (
+    tester,
+  ) async {
+    final played = <int>[];
+    final state = await pumpPaged(tester, count: 3, onPlay: played.add);
+    await tester.drag(find.byKey(_picture), const Offset(0, -40));
+    await tester.pumpAndSettle();
+    expect(state.position, 0);
+    expect(played, isEmpty);
+    await flick(tester, -40, ms: 400);
+    await tester.pumpAndSettle();
+    expect(state.position, 0);
+    expect(played, isEmpty);
+  });
+
+  testWidgets('velocity alone can drive the PageView', (tester) async {
+    final played = <int>[];
+    final state = await pumpPaged(tester, count: 3, onPlay: played.add);
+    await flick(tester, -40, ms: 16);
+    await tester.pumpAndSettle();
+    expect(state.position, 1);
+    expect(played, [1]);
+  });
+
+  testWidgets('blocked gate drops the step before the PageView moves', (
+    tester,
+  ) async {
+    final played = <int>[];
+    final state = await pumpPaged(
+      tester,
+      count: 3,
+      blocked: true,
+      onPlay: played.add,
+    );
+    await tester.drag(find.byKey(_picture), const Offset(0, -120));
+    await tester.pumpAndSettle();
+    expect(state.position, 0);
+    expect(state.controller.page, 0.0);
+    expect(played, isEmpty);
+  });
+
+  testWidgets('swipes during a page animation are not queued', (tester) async {
+    final played = <int>[];
+    final state = await pumpPaged(tester, count: 4, onPlay: played.add);
+    await tester.drag(find.byKey(_picture), const Offset(0, -120));
+    await tester.pump(const Duration(milliseconds: 40));
+    expect(state.animating, isTrue, reason: 'first step must be animating');
+    await tester.drag(find.byKey(_picture), const Offset(0, -120));
+    await tester.pumpAndSettle();
+    expect(state.position, 1);
+    expect(played, [1]);
+    await tester.drag(find.byKey(_picture), const Offset(0, -120));
+    await tester.pumpAndSettle();
+    expect(state.position, 2);
+    expect(played, [1, 2]);
+  });
+
+  testWidgets('first and last episode show a notice without paging', (
+    tester,
+  ) async {
+    final notices = <String>[];
+    final played = <int>[];
+    final state = await pumpPaged(
+      tester,
+      count: 3,
+      onPlay: played.add,
+      onNotice: notices.add,
+    );
+    await tester.drag(find.byKey(_picture), const Offset(0, 120));
+    await tester.pumpAndSettle();
+    expect(notices, ['已经是第一集']);
+    expect(state.position, 0);
+    expect(state.controller.page, 0.0);
+    state.selectForTest(2);
+    await tester.pump();
+    expect(state.position, 2);
+    await tester.drag(find.byKey(_picture), const Offset(0, -120));
+    await tester.pumpAndSettle();
+    expect(notices, ['已经是第一集', '已经是最后一集']);
+    expect(state.position, 2);
+    expect(state.controller.page, 2.0);
+    expect(played, [2]);
+  });
+
+  testWidgets('episode selection jumps the PageView without animating', (
+    tester,
+  ) async {
+    final played = <int>[];
+    final state = await pumpPaged(tester, count: 3, onPlay: played.add);
+    await tester.tap(find.byKey(const ValueKey('test-select-third')));
+    await tester.pump();
+    expect(state.position, 2);
+    expect(state.controller.page, 2.0);
+    expect(state.animating, isFalse);
+    expect(played, [2]);
+  });
+}
+
+class _PagedSwipe extends StatefulWidget {
+  const _PagedSwipe({
+    super.key,
+    required this.count,
+    required this.initial,
+    required this.blocked,
+    this.onPlay,
+    this.onNotice,
+  });
+
+  final int count, initial;
+  final bool blocked;
+  final ValueChanged<int>? onPlay;
+  final ValueChanged<String>? onNotice;
+
+  @override
+  State<_PagedSwipe> createState() => _PagedSwipeState();
+}
+
+class _PagedSwipeState extends State<_PagedSwipe> {
+  late final PageController controller = PageController(
+    initialPage: widget.initial,
+  );
+  int _position = 0;
+  bool _animating = false;
+
+  int get position => _position;
+  bool get animating => _animating;
+
+  void selectForTest(int index) => _selectEpisode(index);
+
+  @override
+  void initState() {
+    super.initState();
+    _position = widget.initial;
+  }
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  void _stepByPage(int offset) {
+    if (widget.blocked || _animating) return;
+    final target = _position + offset;
+    if (target < 0 || target >= widget.count) {
+      widget.onNotice?.call(offset > 0 ? '已经是最后一集' : '已经是第一集');
+      return;
+    }
+    _animating = true;
+    unawaited(
+      controller
+          .animateToPage(
+            target,
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+          )
+          .whenComplete(() {
+            if (mounted) setState(() => _animating = false);
+          }),
+    );
+  }
+
+  void _onPageChanged(int index) {
+    setState(() => _position = index);
+    widget.onPlay?.call(index);
+  }
+
+  void _selectEpisode(int index) => controller.jumpToPage(index);
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    home: Scaffold(
+      body: EpisodeSwipeArea(
+        blocked: () => widget.blocked,
+        onStep: _stepByPage,
+        child: Stack(
+          key: _picture,
+          children: [
+            Positioned.fill(
+              child: PageView.builder(
+                key: const ValueKey('test-player-pageview'),
+                controller: controller,
+                scrollDirection: Axis.vertical,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: widget.count,
+                onPageChanged: _onPageChanged,
+                itemBuilder: (_, i) => Center(
+                  key: ValueKey('test-episode-overlay-$i'),
+                  child: Text('第 ${i + 1} 集覆盖层'),
+                ),
+              ),
+            ),
+            const Positioned.fill(
+              child: ColoredBox(
+                key: ValueKey('test-single-video-surface'),
+                color: Colors.transparent,
+              ),
+            ),
+            Positioned(
+              bottom: 24,
+              child: ElevatedButton(
+                key: const ValueKey('test-select-third'),
+                onPressed: () => _selectEpisode(2),
+                child: const Text('选第三集'),
+              ),
+            ),
+            if (widget.onNotice != null)
+              const SizedBox.shrink(key: ValueKey('test-notice-slot')),
+          ],
+        ),
+      ),
+    ),
+  );
 }

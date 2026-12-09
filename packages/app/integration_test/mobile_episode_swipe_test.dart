@@ -32,6 +32,7 @@ import 'package:hongguo_app/search/search_history.dart';
 import 'package:hongguo_app/settings/settings_store_native.dart';
 import 'package:hongguo_core/hongguo_core.dart';
 import 'package:media_kit/media_kit.dart' hide VideoTrack;
+import 'package:media_kit_video/media_kit_video.dart';
 
 // ---- Fake offline runtime (copied from offline_playback_test, plus search) ----
 
@@ -219,6 +220,7 @@ class _Job implements PlaybackJob {
 
 const kHint = '上滑下一集 · 下滑上一集';
 const kDesktopHint = 'Page Up / Page Down 切换上下集';
+const kPageViewKey = ValueKey('player-episode-page-view');
 
 dynamic _playerState(WidgetTester tester) =>
     tester.state(find.byType(PlayerPage));
@@ -239,6 +241,28 @@ Future<void> _waitReady(WidgetTester tester) async {
   final state = _playerState(tester);
   fail(
     'player never became ready; error=${state.error} preparing=${state.preparing}',
+  );
+}
+
+/// The swipe now drives a vertical PageView and switches source only after the
+/// 220ms page animation lands, so readiness alone is not enough to assert a
+/// completed episode change.
+Future<void> _waitEpisodePage(WidgetTester tester, int expected) async {
+  final state = _playerState(tester);
+  for (var i = 0; i < 200; i++) {
+    await tester.pump(const Duration(milliseconds: 50));
+    final finder = find.byKey(kPageViewKey);
+    if (finder.evaluate().isEmpty) break;
+    final controller = tester.widget<PageView>(finder).controller;
+    if ((controller?.page?.round() ?? -1) == expected &&
+        state.position == expected &&
+        !state.preparing) {
+      return;
+    }
+  }
+  fail(
+    'PageView never settled on episode $expected; '
+    'position=${state.position} preparing=${state.preparing}',
   );
 }
 
@@ -291,6 +315,16 @@ void main() {
       findsOneWidget,
       reason: 'phone viewport must render compact layout',
     );
+
+    // The gesture layer now drives a single vertical PageView; the video
+    // surface itself must stay mounted only once underneath all pages.
+    final pageFinder = find.byKey(kPageViewKey);
+    expect(pageFinder, findsOneWidget, reason: 'compact player needs PageView');
+    final page = tester.widget<PageView>(pageFinder);
+    expect(page.scrollDirection, Axis.vertical);
+    expect(page.controller?.viewportFraction, 1.0);
+    expect(page.childrenDelegate.estimatedChildCount, 3);
+    expect(find.byType(Video), findsOneWidget);
 
     // 1a. First-time hint pill renders with the MOBILE copy, not the desktop one.
     expect(runtime.settings.episodeSwipeHintShown, isFalse);
@@ -352,9 +386,7 @@ void main() {
       const Offset(0, -200),
       kind: PointerDeviceKind.stylus,
     );
-    for (var i = 0; i < 200 && state.preparing; i++) {
-      await tester.pump(const Duration(milliseconds: 100));
-    }
+    await _waitEpisodePage(tester, 1);
     await _waitReady(tester);
     expect(
       state.position,
@@ -369,6 +401,7 @@ void main() {
       const Offset(0, -200),
       kind: PointerDeviceKind.touch,
     );
+    await _waitEpisodePage(tester, 2);
     await _waitReady(tester);
     expect(
       state.position,
@@ -427,12 +460,14 @@ void main() {
       const Offset(0, 200),
       kind: PointerDeviceKind.touch,
     ); // last -> 1
+    await _waitEpisodePage(tester, 1);
     await _waitReady(tester);
     await _dragPicture(
       tester,
       const Offset(0, 200),
       kind: PointerDeviceKind.touch,
     ); // 1 -> 0
+    await _waitEpisodePage(tester, 0);
     await _waitReady(tester);
     expect(state.position, 0);
     await _dragPicture(
@@ -493,8 +528,18 @@ void main() {
       const Offset(0, -200),
       kind: PointerDeviceKind.touch,
     );
+    await _waitEpisodePage(tester, 1);
     await _waitReady(tester);
     expect(state.position, 1);
+    expect(
+      tester
+          .widget<PageView>(find.byKey(kPageViewKey))
+          .controller
+          ?.page
+          ?.round(),
+      1,
+      reason: 'PageView must land on the new episode',
+    );
     await tester.pumpWidget(const SizedBox());
     await tester.pumpAndSettle();
     await runtime.dispose();
