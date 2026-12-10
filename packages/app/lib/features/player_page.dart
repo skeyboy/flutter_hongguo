@@ -35,6 +35,7 @@ import '../playback/capability_preferences.dart';
 import '../cast/cast_device_sheet.dart';
 import '../cast/cast_remote_page.dart';
 import '../cast/cast_service.dart';
+import '../widgets/drama_cover.dart';
 import 'settings_page.dart';
 
 const bool softwareVideo = bool.fromEnvironment('HONGGUO_SOFTWARE_VIDEO');
@@ -563,18 +564,20 @@ class _PlayerPageState extends State<PlayerPage>
     }
     final target = position + 1;
     autoNextRecovery.begin(target);
-    unawaited(_play(target).then((_) {
-      final failure = error;
-      if (failure == null) {
-        autoNextRecovery.settle();
-        return;
-      }
-      autoNextRecovery.fail(
-        failure,
-        active: () => mounted && position == target && !appBackground,
-        retry: (next) => _play(next),
-      );
-    }));
+    unawaited(
+      _play(target).then((_) {
+        final failure = error;
+        if (failure == null) {
+          autoNextRecovery.settle();
+          return;
+        }
+        autoNextRecovery.fail(
+          failure,
+          active: () => mounted && position == target && !appBackground,
+          retry: (next) => _play(next),
+        );
+      }),
+    );
   }
 
   void _restoreKeyboardFocus() {
@@ -1588,7 +1591,7 @@ class _PlayerPageState extends State<PlayerPage>
     }
     return platformPlayback.mobile
         ? '上滑下一集 · 下滑上一集'
-        : 'Page Up / Page Down 切换上下集';
+        : '↑ / ↓ 或 Page Up / Page Down 切换上下集';
   }
 
   void _episodeHintSeen() {
@@ -1607,35 +1610,46 @@ class _PlayerPageState extends State<PlayerPage>
     );
   }
 
-  Widget _touchVideo() => EpisodeSwipeArea(
-    blocked: _swipeBlocked,
-    // 桌面鼠标主键拖拽也能切集；影院模式画面拖动留给窗口拖动。
-    allowMouse: desktopHost && !theater,
-    onStep: _stepByPage,
-    onBlocked: _swipeDropped,
-    hintText: _swipeHint(),
-    onHintSeen: _episodeHintSeen,
-    child: ColoredBox(
-      color: Colors.black,
-      child: Stack(
-        children: [
-          Positioned.fill(child: _videoSurface()),
-          Positioned.fill(
-            child: PageView.builder(
-              key: const ValueKey('player-episode-page-view'),
-              controller: _pageController,
-              scrollDirection: Axis.vertical,
-              // 手势由 EpisodeSwipeArea 独占，PageView 自身不吸附滚动。
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: detail.episodes.length,
-              onPageChanged: _onEpisodePageChanged,
-              itemBuilder: (_, index) => _episodePageOverlay(index),
+  Widget _touchVideo() {
+    // 移动端把竖向滑动交给 PageView 自己跟手翻页：手指按住时页面随位移移动，
+    // 松手按速度/距离吸附到上/下一集，翻页过程可见。阻塞态（准备中、面板打开、
+    // 投屏/悬浮）才锁死滚动，避免误触把页面停在两集之间。
+    final followSwipe = platformPlayback.mobile && !_swipeBlocked();
+    return EpisodeSwipeArea(
+      blocked: _swipeBlocked,
+      // 桌面鼠标主键拖拽也能切集；影院模式画面拖动留给窗口拖动。
+      allowMouse: desktopHost && !theater,
+      // 桌面/TV 仍由阈值手势驱动，移动端已交给 PageView，不再抢竞技场。
+      drivesGesture: !followSwipe,
+      onStep: _stepByPage,
+      onBlocked: _swipeDropped,
+      hintText: _swipeHint(),
+      onHintSeen: _episodeHintSeen,
+      child: ColoredBox(
+        color: Colors.black,
+        child: Stack(
+          children: [
+            Positioned.fill(child: _videoSurface()),
+            Positioned.fill(
+              child: PageView.builder(
+                key: const ValueKey('player-episode-page-view'),
+                controller: _pageController,
+                scrollDirection: Axis.vertical,
+                // 移动端跟手翻页；其它端由阈值手势经 [_stepByPage] 驱动动画，
+                // 页面自身不吸附滚动。
+                physics: followSwipe
+                    ? const PageScrollPhysics(parent: ClampingScrollPhysics())
+                    : const NeverScrollableScrollPhysics(),
+                itemCount: detail.episodes.length,
+                onPageChanged: _onEpisodePageChanged,
+                itemBuilder: (_, index) => _episodePageOverlay(index),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   /// 唯一的 Video 实例，永不随翻页重建；PiP 分支也复用它。
   Widget _videoSurface() => Video(
@@ -1656,9 +1670,64 @@ class _PlayerPageState extends State<PlayerPage>
     ),
   );
 
-  /// 只有当前集显示准备/失败层，其它页保持透明，Video 始终在底层。
+  /// 跟手翻页时露出的相邻集页面：让「上/下一集」在拖动过程中可见，而不是
+  /// 一块空白。桌面与 TV 的 PageView 不滚动，这些页面永远不会出现，故只为
+  /// 移动端构建，避免白付一份海报解码。
+  Widget _episodePreview(int index) {
+    if (!platformPlayback.mobile) return const SizedBox.expand();
+    if (index < 0 || index >= detail.episodes.length) {
+      return const SizedBox.expand();
+    }
+    return ColoredBox(
+      color: Colors.black,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          // 同一部剧的各集共用一张海报，翻页时画面连续而不是跳到陌生图。
+          DramaCover(drama: detail.drama),
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Color(0xd9000000),
+                  Color(0x88000000),
+                  Color(0xd9000000),
+                ],
+              ),
+            ),
+          ),
+          Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '第 ${index + 1} 集',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 26,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  detail.drama.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white70, fontSize: 14),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 当前集承载准备/失败遮罩，Video 始终留在最底层不被翻页重建。
   Widget _episodePageOverlay(int index) {
-    if (index != position) return const SizedBox.expand();
+    if (index != position) return _episodePreview(index);
     return Stack(
       children: [
         if (preparing)
@@ -2563,11 +2632,20 @@ class _PlayerPageState extends State<PlayerPage>
           const SingleActivator(LogicalKeyboardKey.keyM): () {
             if (!playbackHotkeysBlocked()) _toggleMute();
           },
-          const SingleActivator(LogicalKeyboardKey.arrowUp): () {
+          // 方向键上/下与 Page Up/Page Down 同语义：切上一集/下一集。短剧里
+          // 切集远比调音量高频，因此裸方向键归切集，音量退到 Shift+↑/↓。
+          // 带修饰键的条目必须排在裸键之前：ShortcutManager 取第一个命中项。
+          const SingleActivator(LogicalKeyboardKey.arrowUp, shift: true): () {
             if (!playbackHotkeysBlocked()) _nudgeVolume(5);
           },
-          const SingleActivator(LogicalKeyboardKey.arrowDown): () {
+          const SingleActivator(LogicalKeyboardKey.arrowDown, shift: true): () {
             if (!playbackHotkeysBlocked()) _nudgeVolume(-5);
+          },
+          const SingleActivator(LogicalKeyboardKey.arrowUp): () {
+            if (!playbackHotkeysBlocked()) _stepByPage(-1);
+          },
+          const SingleActivator(LogicalKeyboardKey.arrowDown): () {
+            if (!playbackHotkeysBlocked()) _stepByPage(1);
           },
           const SingleActivator(LogicalKeyboardKey.pageDown): () {
             if (!playbackHotkeysBlocked()) _step(1);

@@ -17,6 +17,7 @@ void main() {
     VoidCallback? onHintSeen,
     bool reduceMotion = false,
     bool allowMouse = false,
+    bool drivesGesture = true,
   }) => MaterialApp(
     home: Builder(
       builder: (context) => MediaQuery(
@@ -29,12 +30,34 @@ void main() {
             hintText: hintText,
             onHintSeen: onHintSeen,
             allowMouse: allowMouse,
+            drivesGesture: drivesGesture,
             child: const ColoredBox(key: _picture, color: Colors.black),
           ),
         ),
       ),
     ),
   );
+
+  testWidgets('drivesGesture: false leaves the drag to the caller', (
+    tester,
+  ) async {
+    final steps = <int>[];
+    final blocked = <int>[];
+    await tester.pumpWidget(
+      area(
+        onStep: steps.add,
+        onBlocked: blocked.add,
+        hintText: _hint,
+        drivesGesture: false,
+      ),
+    );
+    await tester.drag(find.byKey(_picture), const Offset(0, -160));
+    await tester.drag(find.byKey(_picture), const Offset(0, 160));
+    expect(steps, isEmpty);
+    expect(blocked, isEmpty);
+    // 提示气泡仍归本组件：手势交出去的是翻页，不是提示。
+    expect(find.text(_hint), findsOneWidget);
+  });
 
   test('only fingers are allowed to switch episodes', () {
     expect(EpisodeSwipeArea.fromFinger(PointerDeviceKind.touch), isTrue);
@@ -129,9 +152,17 @@ void main() {
   ) async {
     final steps = <int>[];
     await tester.pumpWidget(area(onStep: steps.add, allowMouse: true));
-    await dragWithMouse(tester, button: kPrimaryMouseButton, delta: const Offset(0, -120));
+    await dragWithMouse(
+      tester,
+      button: kPrimaryMouseButton,
+      delta: const Offset(0, -120),
+    );
     expect(steps, [1]);
-    await dragWithMouse(tester, button: kPrimaryMouseButton, delta: const Offset(0, 120));
+    await dragWithMouse(
+      tester,
+      button: kPrimaryMouseButton,
+      delta: const Offset(0, 120),
+    );
     expect(steps, [1, -1]);
   });
 
@@ -140,11 +171,19 @@ void main() {
   ) async {
     final steps = <int>[];
     await tester.pumpWidget(area(onStep: steps.add, allowMouse: true));
-    await dragWithMouse(tester, button: kSecondaryMouseButton, delta: const Offset(0, -120));
+    await dragWithMouse(
+      tester,
+      button: kSecondaryMouseButton,
+      delta: const Offset(0, -120),
+    );
     expect(steps, isEmpty);
 
     await tester.pumpWidget(area(onStep: steps.add));
-    await dragWithMouse(tester, button: kPrimaryMouseButton, delta: const Offset(0, -120));
+    await dragWithMouse(
+      tester,
+      button: kPrimaryMouseButton,
+      delta: const Offset(0, -120),
+    );
     expect(steps, isEmpty);
   });
 

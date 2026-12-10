@@ -5,8 +5,16 @@ import 'package:flutter/material.dart';
 
 /// Vertical swipe to the next/previous episode, plus its one-time hint.
 ///
-/// Only fingers may switch episodes: a mouse drag over the picture is a desktop
-/// mis-gesture, and the desktop path already has buttons and Page Up/Down.
+/// Two drivers share this widget:
+/// - [drivesGesture] = true: this widget recognises the vertical drag itself and
+///   reports a completed swipe through [onStep]. That is the desktop path, where
+///   the page behind the picture must not scroll.
+/// - [drivesGesture] = false: the caller owns the gesture (a collapsible
+///   `PageView` that follows the finger), and this widget only paints the hint.
+///
+/// Only fingers may switch episodes through the swipe path: a mouse drag over
+/// the picture is a desktop mis-gesture, and the desktop path already has
+/// buttons and Page Up/Down.
 class EpisodeSwipeArea extends StatefulWidget {
   const EpisodeSwipeArea({
     super.key,
@@ -18,6 +26,7 @@ class EpisodeSwipeArea extends StatefulWidget {
     this.onHintSeen,
     this.hintDuration = const Duration(seconds: 3),
     this.allowMouse = false,
+    this.drivesGesture = true,
   });
 
   final Widget child;
@@ -25,6 +34,10 @@ class EpisodeSwipeArea extends StatefulWidget {
   /// 桌面端允许鼠标主键拖拽切集；默认关闭，移动端与既有触屏语义不变。
   /// 影院模式下画面拖动归窗口，调用方应传 false。
   final bool allowMouse;
+
+  /// 由本组件识别竖向滑动并回调 [onStep]。移动端改由 PageView 跟手翻页时
+  /// 传 false：手势交给可滚动的页面，本组件只负责提示气泡，不再参与竞技场。
+  final bool drivesGesture;
 
   /// True while preparation, an overlay or a remote session owns the picture.
   final bool Function() blocked;
@@ -205,9 +218,9 @@ class _EpisodeSwipeAreaState extends State<EpisodeSwipeArea> {
             _mouseStartTime = null;
           },
           child: GestureDetector(
-            onVerticalDragStart: _onStart,
-            onVerticalDragUpdate: _onUpdate,
-            onVerticalDragEnd: _onEnd,
+            onVerticalDragStart: widget.drivesGesture ? _onStart : null,
+            onVerticalDragUpdate: widget.drivesGesture ? _onUpdate : null,
+            onVerticalDragEnd: widget.drivesGesture ? _onEnd : null,
             child: widget.child,
           ),
         ),

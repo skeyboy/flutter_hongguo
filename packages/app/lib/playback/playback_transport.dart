@@ -214,7 +214,7 @@ class PlaybackTransportState extends State<PlaybackTransport> {
               )
             else
               PopupMenuButton<void>(
-                tooltip: '音量',
+                tooltip: '音量（Shift + ↑ / ↓）',
                 icon: const Icon(Icons.tune, size: 20),
                 onOpened: () => widget.onMenuChanged(true),
                 onCanceled: () => widget.onMenuChanged(false),
@@ -424,13 +424,13 @@ class PlaybackTransportState extends State<PlaybackTransport> {
         _icon(
           'transport-previous',
           Icons.skip_previous,
-          '上一集（Page Up）',
+          '上一集（↑ / Page Up）',
           widget.canPrevious && !widget.busy ? widget.previous : null,
         ),
         _icon(
           'transport-next',
           Icons.skip_next,
-          '下一集（Page Down）',
+          '下一集（↓ / Page Down）',
           widget.canNext && !widget.busy ? widget.next : null,
         ),
       ],
