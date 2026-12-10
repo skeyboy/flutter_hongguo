@@ -262,7 +262,8 @@ Future<void> _waitEpisodePage(WidgetTester tester, int expected) async {
   }
   fail(
     'PageView never settled on episode $expected; '
-    'position=${state.position} preparing=${state.preparing}',
+    'position=${state.position} preparing=${state.preparing} '
+    'page=${tester.widget<PageView>(find.byKey(kPageViewKey)).controller?.page}',
   );
 }
 

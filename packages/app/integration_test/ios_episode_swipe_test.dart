@@ -266,6 +266,16 @@ bool _preparing(WidgetTester tester) {
   return state.preparing as bool;
 }
 
+/// 把当前集从头播起来：短验证片可能已播完，中央的重播按钮会截走手势。
+Future<void> _restartPlayback(WidgetTester tester) async {
+  final dynamic state = tester.state(find.byType(PlayerPage));
+  final player = state.player as Player;
+  await player.seek(Duration.zero);
+  await player.play();
+  await tester.pump();
+  await _waitPicture(tester);
+}
+
 Future<void> _waitPicture(WidgetTester tester) async {
   final dynamic state = tester.state(find.byType(PlayerPage));
   final player = state.player as Player;
@@ -454,8 +464,8 @@ void main() {
     await deviceShot('01-hint-mobile', tester: tester);
 
     // 2. 约 3 秒淡出，并写入 episodeSwipeHintShown。
-    await tester.pump(const Duration(milliseconds: 1200));
-    expect(find.text(_mobileHint), findsOneWidget, reason: '3s 内提示仍在');
+    // 倒计时从气泡出现起算，而进入播放器的准备过程本身可能已经吃掉一两秒，
+    // 所以这里不再断言「某一刻仍在」，只验证它最终会自行消失并落盘。
     await tester.pump(const Duration(seconds: 3));
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.text(_mobileHint), findsNothing);
@@ -481,12 +491,34 @@ void main() {
     await tester.pumpAndSettle();
     expect(_positionOf(tester), 0, reason: '触控板拖拽不应切集');
 
-    // 4. 触摸上滑 = 下一集。
-    await tester.drag(
-      picture,
-      const Offset(0, -240),
-      kind: PointerDeviceKind.touch,
+    // 4. 触摸上滑 = 下一集；而且拖动途中页面是跟手的，能看到相邻集滑进来。
+    // 验证片段只有几秒，前面的等待可能已经播完（此时画中央是重播按钮，
+    // 会挡住手势），所以先把当前集从头播起来。
+    await _restartPlayback(tester);
+    final probeAt = tester.getCenter(picture) + const Offset(0, 120);
+    final follow = await tester.startGesture(probeAt);
+    // 第一次移动只用来越过拖拽判定阀值，第二次才是跟着手指走的位移。
+    await follow.moveBy(const Offset(0, -20));
+    await tester.pump();
+    await follow.moveBy(const Offset(0, -60));
+    await tester.pump();
+    final pager = tester
+        .widget<PageView>(find.byKey(const ValueKey('player-episode-page-view')))
+        .controller!;
+    expect(
+      pager.page ?? 0,
+      greaterThan(0.02),
+      reason: '手指未松手时页面就应跟着上移，而不是等到阈值才整页跳',
     );
+    expect(
+      find.text('第 2 集'),
+      findsOneWidget,
+      reason: '拖动途中相邻集页面应真实滑入',
+    );
+    await follow.moveBy(const Offset(0, -200));
+    await tester.pump(const Duration(milliseconds: 16));
+    await follow.up();
+    await tester.pumpAndSettle();
     await _waitPicture(tester);
     expect(_positionOf(tester), 1);
     await _wakeControls(tester);

@@ -22,6 +22,7 @@ import '../playback/prefetch_window.dart';
 import '../playback/tv_video_view.dart';
 import '../playback/local_playlist.dart';
 import '../playback/episode_workspace.dart';
+import '../playback/episode_follow_swipe.dart';
 import '../playback/episode_swipe.dart';
 import '../playback/episode_reveal.dart';
 import '../playback/compact_controls.dart';
@@ -250,10 +251,11 @@ class _PlayerPageState extends State<PlayerPage>
   int generation = 0;
 
   /// 竖版切集页：页面只承载每集的遮罩，Video 单实例始终留在 Stack 底层。
-  /// 物理滚动关闭，翻页完全由 EpisodeSwipeArea 的阈值手势经 [_stepByPage] 驱动。
+  /// 移动端的拖拽由 [EpisodeFollowPager] 搬运，其它端由 EpisodeSwipeArea 的
+  /// 阈值手势经 [_stepByPage] 驱动动画。
   late PageController _pageController;
   int _pageAnimationToken = 0;
-  bool _pageAnimating = false, _syncingPage = false;
+  bool _pageAnimating = false;
   static const Duration _pageStepDuration = Duration(milliseconds: 220);
 
   /// 当前正在播放的剧详情。跨源自动回退命中后整体换成备选源的详情
@@ -1398,13 +1400,7 @@ class _PlayerPageState extends State<PlayerPage>
       return;
     }
     if ((_pageController.page?.round() ?? target) != target) {
-      // jumpToPage 会同步派发 onPageChanged；标记后忽略，避免重入 _play。
-      _syncingPage = true;
-      try {
-        _pageController.jumpToPage(target);
-      } finally {
-        _syncingPage = false;
-      }
+      _pageController.jumpToPage(target);
     }
   }
 
@@ -1436,13 +1432,19 @@ class _PlayerPageState extends State<PlayerPage>
     }
     if (token != _pageAnimationToken || !mounted) return;
     _pageAnimating = false;
-    // 落定后才切播放源；动画中途的 onPageChanged 被忽略，一次手势只 _play 一次。
-    _onEpisodePageChanged(target);
+    // 落定后才切播放源；动画中途页面路过别的集不算切集，一次手势只 _play 一次。
+    _commitPage(target);
   }
 
-  void _onEpisodePageChanged(int index) {
-    if (_syncingPage || _pageAnimating || index == position) return;
+  /// 跟手翻页落定后的一次提交：只有真正换了集才切播放源。
+  void _commitPage(int index) {
+    if (index == position) return;
     _selectEpisode(index);
+  }
+
+  /// 跟手翻页拉到首/末页之外：与阈值手势给同一条提示。
+  void _onFollowBlocked(int direction) {
+    _fleetingNotice(direction > 0 ? '已经是最后一集' : '已经是第一集');
   }
 
   /// `playbackNotice` otherwise survives until the next episode loads, which a
@@ -1615,6 +1617,16 @@ class _PlayerPageState extends State<PlayerPage>
     // 松手按速度/距离吸附到上/下一集，翻页过程可见。阻塞态（准备中、面板打开、
     // 投屏/悬浮）才锁死滚动，避免误触把页面停在两集之间。
     final followSwipe = platformPlayback.mobile && !_swipeBlocked();
+    final pages = EpisodeFollowPager(
+      pageViewKey: const ValueKey('player-episode-page-view'),
+      controller: _pageController,
+      itemCount: detail.episodes.length,
+      itemBuilder: (_, index) => _episodePageOverlay(index),
+      // 移动端跟手翻页；其它端交给 EpisodeSwipeArea 的阈值手势。
+      enabled: followSwipe,
+      onSettled: _commitPage,
+      onBlocked: _onFollowBlocked,
+    );
     return EpisodeSwipeArea(
       blocked: _swipeBlocked,
       // 桌面鼠标主键拖拽也能切集；影院模式画面拖动留给窗口拖动。
@@ -1631,19 +1643,9 @@ class _PlayerPageState extends State<PlayerPage>
           children: [
             Positioned.fill(child: _videoSurface()),
             Positioned.fill(
-              child: PageView.builder(
-                key: const ValueKey('player-episode-page-view'),
-                controller: _pageController,
-                scrollDirection: Axis.vertical,
-                // 移动端跟手翻页；其它端由阈值手势经 [_stepByPage] 驱动动画，
-                // 页面自身不吸附滚动。
-                physics: followSwipe
-                    ? const PageScrollPhysics(parent: ClampingScrollPhysics())
-                    : const NeverScrollableScrollPhysics(),
-                itemCount: detail.episodes.length,
-                onPageChanged: _onEpisodePageChanged,
-                itemBuilder: (_, index) => _episodePageOverlay(index),
-              ),
+              // 跟手翻页的拖拽归 EpisodeFollowPager 自己；它关掉时（阻塞态、
+              // 桌面、TV）手势仍归 EpisodeSwipeArea 的阈值判定。
+              child: pages,
             ),
           ],
         ),
