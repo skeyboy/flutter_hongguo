@@ -44,6 +44,36 @@ void main() {
       throwsFormatException,
     );
   });
+  test('episode page transition defaults to continuous and round-trips', () {
+    expect(
+      const AppSettings().episodePageTransition,
+      EpisodePageTransition.continuous,
+    );
+    expect(
+      AppSettings.fromJson({}).episodePageTransition,
+      EpisodePageTransition.continuous,
+    );
+    expect(
+      AppSettings.fromJson({'episodePageTransition': 'unknown'})
+          .episodePageTransition,
+      EpisodePageTransition.continuous,
+    );
+    for (final transition in EpisodePageTransition.values) {
+      final saved = const AppSettings().copyWith(
+        episodePageTransition: transition,
+      );
+      expect(saved.episodePageTransition, transition);
+      expect(saved.toJson()['episodePageTransition'], transition.name);
+      expect(
+        AppSettings.fromJson(saved.toJson()).episodePageTransition,
+        transition,
+      );
+    }
+    expect(
+      const AppSettings().protocolJson(),
+      isNot(contains('episodePageTransition')),
+    );
+  });
   test('cache directory persists and rejects injection', () {
     const configured = AppSettings(cacheDir: r'D:\HongguoCache');
     configured.validate();

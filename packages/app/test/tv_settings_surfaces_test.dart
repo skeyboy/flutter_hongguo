@@ -137,6 +137,7 @@ void main() {
       expect(_labelContaining(t, '提前缓存后续剧集'), isNotNull);
       expect(_labelContaining(t, '全局排序'), isNotNull);
       expect(_labelContaining(t, '默认清晰度'), isNotNull);
+      expect(_labelContaining(t, '切集翻页动效'), isNotNull);
       expect(_labelContaining(t, '重建设备身份'), isNotNull);
       expect(_labelContaining(t, '清理未在使用的缓存'), isNotNull);
       expect(_labelContaining(t, '保存设置'), isNotNull);

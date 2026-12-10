@@ -1436,6 +1436,37 @@ class _SettingsPageState extends State<SettingsPage> {
                           (v) => _edit((draft) => draft.copyWith(autoNext: v)),
                         ),
                         _choice(
+                          '切集翻页动效',
+                          draft.episodePageTransition.name,
+                          const {
+                            'continuous': '连续收尾',
+                            'fade': '淡入淡出',
+                            'scale': '缩放叠化',
+                            'cube': '立方翻转',
+                            'carousel': '层叠卡片',
+                          },
+                          (v) => _edit(
+                            (draft) => draft.copyWith(
+                              episodePageTransition: EpisodePageTransition
+                                  .values
+                                  .byName(v),
+                            ),
+                          ),
+                          key: const ValueKey(
+                            'episode-page-transition-setting',
+                          ),
+                          enabled: !busy,
+                        ),
+                        Text(
+                          '默认连续收尾；其他动效只改变翻页时的画面过渡，不改变切集时机。',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurfaceVariant,
+                          ),
+                        ),
+                        _choice(
                           '界面主题',
                           draft.themeMode,
                           const {'system': '跟随系统', 'light': '浅色', 'dark': '深色'},

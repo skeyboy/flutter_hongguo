@@ -10,6 +10,7 @@ import 'package:flutter/gestures.dart' show kBackMouseButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:hongguo_api/hongguo_api.dart';
+import 'package:hongguo_core/hongguo_core.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
@@ -47,6 +48,217 @@ bool useEpisodeSheet({required bool compact, required bool theater}) =>
 
 /// PointerEvent.buttons 是位掩码：鼠标后退键按下时对应位被置起。
 bool isBackMouseButton(int buttons) => buttons & kBackMouseButton != 0;
+
+/// 跟手翻页只看真阻塞态。视频 preparing 不是其中之一：集列表进入播放页时
+/// 已完整可知，页面可以先翻、播放源随后再切；把 preparing 算进来会让首播和
+/// 每次换集的加载期都锁死 PageView。桌面/TV 的阈值手势仍走原语义。
+bool isEpisodeFollowSwipeBlocked({
+  required bool preparing,
+  required bool hasError,
+  required bool sheetOpen,
+  required bool menuOpen,
+  required bool recommendationOpen,
+  required bool castActive,
+  required bool floating,
+  required bool pip,
+}) =>
+    hasError ||
+    sheetOpen ||
+    menuOpen ||
+    recommendationOpen ||
+    castActive ||
+    floating ||
+    pip;
+
+/// One underlying download, seen through two lease handles.
+///
+/// PrefetchWindow retires an entry as soon as its vid leaves the sliding
+/// window. Once the player adopts a ready job, that retirement must not cancel
+/// the file the player is about to open: the lease stays pinned until the
+/// player itself releases it. Separate handles make the two ownerships
+/// distinguishable even though both sides share one PlaybackJob.
+class _ReusableLeaseState {
+  _ReusableLeaseState(this.owner, this.inner, this.key);
+
+  final ReusablePlaybackJobs owner;
+  final PlaybackJob inner;
+  final String key;
+  bool ready = false;
+  bool retired = false;
+  bool adopted = false;
+  bool releasedByPlayer = false;
+
+  Future<String> get source => inner.source;
+
+  void prefetchCancel() {
+    if (adopted || retired) return;
+    retired = true;
+    owner._forget(this);
+    inner.cancel();
+  }
+
+  void prefetchRelease() {
+    if (adopted || retired) return;
+    retired = true;
+    owner._forget(this);
+    inner.release();
+  }
+
+  void markReady() => ready = true;
+
+  void adopt() {
+    if (retired || releasedByPlayer) return;
+    adopted = true;
+  }
+
+  void playbackCancel() {
+    if (!adopted || releasedByPlayer) return;
+    inner.cancel();
+  }
+
+  void playbackRelease() {
+    if (!adopted || releasedByPlayer) return;
+    releasedByPlayer = true;
+    inner.cancel();
+    inner.release();
+  }
+}
+
+class _PrefetchLease implements PlaybackJob {
+  _PrefetchLease(this.state);
+
+  final _ReusableLeaseState state;
+
+  @override
+  Future<String> get source => state.source;
+
+  @override
+  void cancel() => state.prefetchCancel();
+
+  @override
+  void release() => state.prefetchRelease();
+}
+
+class _PlaybackLease implements PlaybackJob {
+  _PlaybackLease(this.state);
+
+  final _ReusableLeaseState state;
+
+  @override
+  Future<String> get source => state.source;
+
+  @override
+  void cancel() => state.playbackCancel();
+
+  @override
+  void release() => state.playbackRelease();
+}
+
+/// Keeps ready prefetch jobs available for a later switch back.
+///
+/// PrefetchWindow owns the leases while they sit in its sliding window; this
+/// registry only hands out ones whose source already completed. Adoption is a
+/// one-way transfer: the player must not call runtime.prepare again for a job
+/// it has already downloaded and verified.
+class ReusablePlaybackJobs {
+  ReusablePlaybackJobs(this.runtime);
+
+  final AppRuntime runtime;
+  final _entries = <String, _ReusableLeaseState>{};
+
+  PlaybackJob prepare(
+    String vid, {
+    String quality = 'best',
+    void Function(PreparationProgress)? onProgress,
+    bool background = false,
+  }) {
+    final key = '${vid}_$quality';
+    final previous = _entries.remove(key);
+    if (previous != null && !previous.retired) previous.prefetchRelease();
+    final inner = runtime.prepare(
+      vid,
+      quality: quality,
+      onProgress: onProgress,
+      background: background,
+    );
+    final state = _ReusableLeaseState(this, inner, key);
+    final lease = _PrefetchLease(state);
+    _entries[key] = state;
+    unawaited(
+      inner.source
+          .then<void>((_) {
+            if (identical(_entries[key], state) && !state.retired) {
+              state.markReady();
+            }
+          })
+          .catchError((Object _) {
+            _forget(state);
+          }),
+    );
+    return lease;
+  }
+
+  /// Returns the already-ready lease for [vid]/[quality], or null when the
+  /// prefetch has not finished or was retired before the user came back.
+  PlaybackJob? take(String vid, String quality) {
+    final key = '${vid}_$quality';
+    final state = _entries[key];
+    if (state == null || !state.ready || state.retired) return null;
+    _entries.remove(key);
+    state.adopt();
+    return _PlaybackLease(state);
+  }
+
+  void _forget(_ReusableLeaseState state) {
+    if (identical(_entries[state.key], state)) _entries.remove(state.key);
+  }
+
+  void dispose() {
+    for (final state in _entries.values.toList()) {
+      state.prefetchRelease();
+    }
+    _entries.clear();
+  }
+}
+
+/// PrefetchWindow only needs [AppRuntime.prepare]. Giving it a thin wrapper
+/// lets the player remember ready leases without changing the window itself.
+class _PrefetchRuntime implements AppRuntime {
+  _PrefetchRuntime(this.inner, this.jobs);
+
+  final AppRuntime inner;
+  final ReusablePlaybackJobs jobs;
+
+  @override
+  CatalogRepository get catalog => inner.catalog;
+
+  @override
+  PlaybackJob prepare(
+    String vid, {
+    String quality = 'best',
+    void Function(PreparationProgress)? onProgress,
+    bool background = false,
+  }) =>
+      jobs.prepare(
+        vid,
+        quality: quality,
+        onProgress: onProgress,
+        background: background,
+      );
+
+  @override
+  Future<void> evict(String vid, {String quality = 'best'}) =>
+      inner.evict(vid, quality: quality);
+
+  @override
+  Future<int> cacheBytes() => inner.cacheBytes();
+
+  @override
+  Future<void> clearCache() => inner.clearCache();
+
+  @override
+  Future<void> dispose() => inner.dispose();
+}
 
 class PlayerPage extends StatefulWidget {
   final AppRuntime runtime;
@@ -217,6 +429,9 @@ class _PlayerPageState extends State<PlayerPage>
   bool errorDetailOpen = false;
   String? audioNotice, playbackNotice;
   late final String cachedPreference;
+  late EpisodePageTransition _episodeTransition;
+  late final ReusablePlaybackJobs _prefetchJobs;
+  late final _PrefetchRuntime _prefetchRuntime;
   bool preparing = true, autoNext = true, playing = false;
 
   /// TV 用 video_player 的 platform view，不带 media_kit_video 那种 wake lock。
@@ -402,6 +617,7 @@ class _PlayerPageState extends State<PlayerPage>
     );
     _resumeOffset = widget.initialOffset;
     final preferences = settingsFor(widget.runtime);
+    _episodeTransition = preferences.episodePageTransition;
     cachedPreference = widget.cachedQuality ?? preferences.defaultQuality;
     quality = cachedPreference;
     tvQualities = [
@@ -412,8 +628,10 @@ class _PlayerPageState extends State<PlayerPage>
     ];
     autoNext = preferences.autoNext;
     episodeHintDismissed = preferences.episodeSwipeHintShown;
+    _prefetchJobs = ReusablePlaybackJobs(widget.runtime);
+    _prefetchRuntime = _PrefetchRuntime(widget.runtime, _prefetchJobs);
     prefetch = PrefetchWindow(
-      runtime: widget.runtime,
+      runtime: _prefetchRuntime,
       episodes: detail.episodes,
       onChanged: () {
         if (mounted) _redraw(() {});
@@ -501,7 +719,9 @@ class _PlayerPageState extends State<PlayerPage>
     if (runtime is ConfigurableRuntime) {
       subscriptions.add(
         runtime.settingsChanges.listen((_) {
-          autoNext = settingsFor(runtime).autoNext;
+          final latest = settingsFor(runtime);
+          autoNext = latest.autoNext;
+          _episodeTransition = latest.episodePageTransition;
           _configurePlatform();
           if (appBackground &&
               !allowBackgroundPlayback(
@@ -1040,28 +1260,37 @@ class _PlayerPageState extends State<PlayerPage>
         if (available == null) throw StateError('该集本地缓存已不存在，连播已停止；不会自动联网下载。');
         quality = available;
       }
-      active = widget.mergeId != null
-          ? (widget.runtime as MergeRuntime).prepareMerged(widget.mergeId!)
-          : widget.cachedOnly
-          ? (widget.runtime as LocalMediaRuntime).prepareLocal(
-              detail.episodes[selected].vid,
-              quality: quality,
-            )
-          : widget.runtime.prepare(
-              detail.episodes[selected].vid,
-              quality: quality,
-              onProgress: (p) {
-                if (mounted && ticket == generation) {
-                  _redraw(() {
-                    progress = p;
-                    if (preparationStages.isEmpty ||
-                        preparationStages.last != p.label) {
-                      preparationStages.add(p.label);
+      // 回看已预取完成的集时直接接管那份租约：旧路径会对同一 vid 再 prepare
+      // 一次，而预取租约随后又被窗口移出释放，缓存文件可能在二次命中前被
+      // 回收，于是用户看到「这一集没能准备好」。ready 的源已在本地校验完，
+      // 没有理由再走一次网络/下载竞态。
+      final reusable = widget.mergeId == null && !widget.cachedOnly
+          ? _prefetchJobs.take(detail.episodes[selected].vid, quality)
+          : null;
+      active =
+          reusable ??
+          (widget.mergeId != null
+              ? (widget.runtime as MergeRuntime).prepareMerged(widget.mergeId!)
+              : widget.cachedOnly
+              ? (widget.runtime as LocalMediaRuntime).prepareLocal(
+                  detail.episodes[selected].vid,
+                  quality: quality,
+                )
+              : widget.runtime.prepare(
+                  detail.episodes[selected].vid,
+                  quality: quality,
+                  onProgress: (p) {
+                    if (mounted && ticket == generation) {
+                      _redraw(() {
+                        progress = p;
+                        if (preparationStages.isEmpty ||
+                            preparationStages.last != p.label) {
+                          preparationStages.add(p.label);
+                        }
+                      });
                     }
-                  });
-                }
-              },
-            );
+                  },
+                ));
       job = active;
       _syncPrefetch();
       sourceVid = detail.episodes[selected].vid;
@@ -1234,7 +1463,9 @@ class _PlayerPageState extends State<PlayerPage>
     if (!mounted) return;
     compactControls.currentState?.show();
     if (changed == true) {
-      autoNext = settingsFor(widget.runtime).autoNext;
+      final latest = settingsFor(widget.runtime);
+      autoNext = latest.autoNext;
+      _episodeTransition = latest.episodePageTransition;
       prefetch.clear();
       _syncPrefetch();
       _redraw(() {});
@@ -1288,6 +1519,7 @@ class _PlayerPageState extends State<PlayerPage>
     // this state and the floating window is what brings the controls back.
     castService?.removeListener(_onCastChanged);
     prefetch.dispose();
+    _prefetchJobs.dispose();
     panelRevision.dispose();
     episodesScroll.dispose();
     _pageAnimationToken++;
@@ -1560,15 +1792,20 @@ class _PlayerPageState extends State<PlayerPage>
 
   bool get castActive => castService?.active ?? false;
 
-  bool _swipeBlocked() =>
-      preparing ||
-      error != null ||
-      sheetOpen ||
-      menuOpen ||
-      recommendationOpen ||
-      castActive ||
-      platformPlayback.floating.value ||
-      platformPlayback.platformPip.value;
+  /// 桌面/TV 的阈值手势与提示沿用原语义，准备中仍不算一次可提交的切集。
+  bool _swipeBlocked() => preparing || _followSwipeBlocked();
+
+  /// 移动端跟手翻页只看真阻塞态，加载中也能先把 PageView 翻过去。
+  bool _followSwipeBlocked() => isEpisodeFollowSwipeBlocked(
+    preparing: preparing,
+    hasError: error != null,
+    sheetOpen: sheetOpen,
+    menuOpen: menuOpen,
+    recommendationOpen: recommendationOpen,
+    castActive: castActive,
+    floating: platformPlayback.floating.value,
+    pip: platformPlayback.platformPip.value,
+  );
 
   void _swipeDropped(int offset) {
     // Dropping a flick silently would read as a broken gesture.
@@ -1614,14 +1851,15 @@ class _PlayerPageState extends State<PlayerPage>
 
   Widget _touchVideo() {
     // 移动端把竖向滑动交给 PageView 自己跟手翻页：手指按住时页面随位移移动，
-    // 松手按速度/距离吸附到上/下一集，翻页过程可见。阻塞态（准备中、面板打开、
-    // 投屏/悬浮）才锁死滚动，避免误触把页面停在两集之间。
-    final followSwipe = platformPlayback.mobile && !_swipeBlocked();
+    // 松手按速度/距离吸附到上/下一集，翻页过程可见。准备中不是阻塞态——集列表
+    // 已知，页面先翻、播放源随后切；面板/投屏/悬浮等真阻塞才锁死滚动。
+    final followSwipe = platformPlayback.mobile && !_followSwipeBlocked();
     final pages = EpisodeFollowPager(
       pageViewKey: const ValueKey('player-episode-page-view'),
       controller: _pageController,
       itemCount: detail.episodes.length,
       itemBuilder: (_, index) => _episodePageOverlay(index),
+      transition: _episodeTransition,
       // 移动端跟手翻页；其它端交给 EpisodeSwipeArea 的阈值手势。
       enabled: followSwipe,
       onSettled: _commitPage,

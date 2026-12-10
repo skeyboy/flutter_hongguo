@@ -104,6 +104,47 @@ void main() {
   );
 
   testWidgets(
+    'episode page transition dropdown is reachable and updates the draft',
+    (tester) async {
+      final runtime = FakeRuntime();
+      addTearDown(runtime.dispose);
+      await _mount(tester, runtime);
+
+      expect(
+        runtime.settings.episodePageTransition,
+        EpisodePageTransition.continuous,
+      );
+      expect(find.textContaining('默认连续收尾'), findsOneWidget);
+      final dropdown = find.byKey(
+        const ValueKey('episode-page-transition-setting'),
+      );
+      await tester.ensureVisible(dropdown);
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<DropdownButton<String>>(dropdown).value,
+        'continuous',
+      );
+
+      await tester.tap(dropdown);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('立方翻转').last);
+      await tester.pumpAndSettle();
+      expect(tester.widget<DropdownButton<String>>(dropdown).value, 'cube');
+      expect(runtime.saves, 0);
+
+      await tester.tap(find.text('保存'));
+      await tester.pumpAndSettle();
+      expect(runtime.saves, 1);
+      expect(
+        runtime.settings.episodePageTransition,
+        EpisodePageTransition.cube,
+      );
+      expect(tester.takeException(), isNull);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+  );
+
+  testWidgets(
     'ordinary text edits are guarded by AppBar Back and system Back',
     (tester) async {
       final runtime = FakeRuntime();

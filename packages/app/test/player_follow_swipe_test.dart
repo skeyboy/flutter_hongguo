@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hongguo_app/features/player_page.dart';
 import 'package:hongguo_app/playback/episode_follow_swipe.dart';
 
 /// 移动端切集是「跟手」的：手指按住时页面随位移移动，松手按距离或速度落定到
@@ -147,6 +148,41 @@ void main() {
 
     expect(settled, isEmpty);
     expect(find.text('第 1 集'), findsOneWidget);
+  });
+
+  testWidgets('preparing does not disable the mobile follow pager', (
+    tester,
+  ) async {
+    // preparing=true is the state right after entering the player and after
+    // every episode switch; the page must still be able to follow the finger.
+    final blocked = isEpisodeFollowSwipeBlocked(
+      preparing: true,
+      hasError: false,
+      sheetOpen: false,
+      menuOpen: false,
+      recommendationOpen: false,
+      castActive: false,
+      floating: false,
+      pip: false,
+    );
+    await tester.pumpWidget(_pager(settled: <int>[], enabled: !blocked));
+    expect(
+      tester.widget<EpisodeFollowPager>(find.byType(EpisodeFollowPager)).enabled,
+      isTrue,
+    );
+
+    // Real blockers still win, even when the video is no longer preparing.
+    final castBlocked = isEpisodeFollowSwipeBlocked(
+      preparing: false,
+      hasError: false,
+      sheetOpen: false,
+      menuOpen: false,
+      recommendationOpen: false,
+      castActive: true,
+      floating: false,
+      pip: false,
+    );
+    expect(castBlocked, isTrue);
   });
 
   testWidgets('toggling enabled keeps the page the finger landed on', (

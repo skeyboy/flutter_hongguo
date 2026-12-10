@@ -1,5 +1,8 @@
+import 'dart:math' as math;
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:hongguo_core/hongguo_core.dart';
 
 /// 竖向跟手翻页：手指按住时页面随位移移动，松手按距离或速度落定到上一页 /
 /// 下一页，拖动过程中相邻页面真实滑入——「能看到页面之间上下切换」的那层。
@@ -16,6 +19,7 @@ class EpisodeFollowPager extends StatefulWidget {
     required this.onSettled,
     this.onBlocked,
     this.enabled = true,
+    this.transition = EpisodePageTransition.continuous,
     this.pageViewKey,
     this.stepDistance = 80,
     this.stepVelocity = 350,
@@ -37,9 +41,52 @@ class EpisodeFollowPager extends StatefulWidget {
 
   /// 关掉时既不跟手也不拦截手势，供阻塞态与桌面端使用。
   final bool enabled;
+
+  /// 竖向切集的视觉动效。只影响页面如何画，不影响落定阈值与 PageController。
+  final EpisodePageTransition transition;
   final double stepDistance;
   final double stepVelocity;
   final Duration settleDuration;
+
+  /// PageView transformer 的纯函数形式：position 是相对当前页的偏移，上一页
+  /// 约 -1、下一页约 +1。测试与内部懒构建共用同一份视觉映射。
+  static Widget applyTransition(
+    EpisodePageTransition transition,
+    double position,
+    Widget child,
+  ) {
+    final double distance = position.abs().clamp(0.0, 1.0).toDouble();
+    switch (transition) {
+      case EpisodePageTransition.continuous:
+        return child;
+      case EpisodePageTransition.fade:
+        return Opacity(opacity: 1 - distance, child: child);
+      case EpisodePageTransition.scale:
+        return Opacity(
+          opacity: 1 - 0.3 * distance,
+          child: Transform.scale(scale: 1 - 0.18 * distance, child: child),
+        );
+      case EpisodePageTransition.cube:
+        final double angle = (position * math.pi / 2)
+            .clamp(-math.pi / 2, math.pi / 2)
+            .toDouble();
+        return Transform(
+          transform: Matrix4.identity()
+            ..setEntry(3, 2, 0.001)
+            ..rotateX(angle),
+          alignment: Alignment.center,
+          child: child,
+        );
+      case EpisodePageTransition.carousel:
+        return Opacity(
+          opacity: 1 - 0.35 * distance,
+          child: Transform.translate(
+            offset: Offset(0, 56 * position),
+            child: Transform.scale(scale: 1 - 0.12 * distance, child: child),
+          ),
+        );
+    }
+  }
 
   @override
   State<EpisodeFollowPager> createState() => _EpisodeFollowPagerState();
@@ -132,8 +179,32 @@ class _EpisodeFollowPagerState extends State<EpisodeFollowPager> {
     if (mounted) widget.onSettled(page);
   }
 
+  // 当前 FVM Flutter 3.47 已移除 PageView.transformer；这里在每个懒构建的
+  // page 上挂同一个 PageController 的 AnimatedBuilder，拿到与 transformer
+  // 一样的相对 position 再做视觉变换。continuous 仍直接用原 itemBuilder，
+  // 不增加任何 render object，保证与现状逐像素一致。
+  Widget _transformedItemBuilder(BuildContext context, int index) {
+    return AnimatedBuilder(
+      animation: widget.controller,
+      child: widget.itemBuilder(context, index),
+      builder: (context, child) {
+        final page = widget.controller.hasClients
+            ? (widget.controller.page ?? index.toDouble())
+            : index.toDouble();
+        return EpisodeFollowPager.applyTransition(
+          widget.transition,
+          index - page,
+          child!,
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final itemBuilder = widget.transition == EpisodePageTransition.continuous
+        ? widget.itemBuilder
+        : _transformedItemBuilder;
     final pages = PageView.builder(
       key: widget.pageViewKey,
       controller: widget.controller,
@@ -141,7 +212,7 @@ class _EpisodeFollowPagerState extends State<EpisodeFollowPager> {
       // 滚动完全由本组件搬运，禁止 PageView 自己吸附。
       physics: const NeverScrollableScrollPhysics(),
       itemCount: widget.itemCount,
-      itemBuilder: widget.itemBuilder,
+      itemBuilder: itemBuilder,
     );
     // 手势层恒定存在，只在 enabled 时登记识别器。切换 enabled（准备完成 /
     // 面板打开）若改变树的形状，内层 PageView 会被重建并回到 initialPage，
@@ -156,8 +227,9 @@ class _EpisodeFollowPagerState extends State<EpisodeFollowPager> {
                   GestureRecognizerFactoryWithHandlers<
                     VerticalDragGestureRecognizer
                   >(
-                    () =>
-                        VerticalDragGestureRecognizer(supportedDevices: _fingers),
+                    () => VerticalDragGestureRecognizer(
+                      supportedDevices: _fingers,
+                    ),
                     (recognizer) => recognizer
                       ..onStart = _onStart
                       ..onUpdate = _onUpdate

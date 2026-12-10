@@ -17,6 +17,23 @@ enum PlaybackRouteSet { current, extended }
 /// 托盘；`exit` 直接退出——后两者通常来自确认框里勾选的「记住我的选择」。
 enum WindowCloseBehavior { ask, tray, exit }
 
+/// 竖向滑动切集时的页面切换动效。`continuous` 是默认——相邻两集收尾连续地
+/// 一起滑入，跟手位移与页面像素一一对应（现有行为）。其余是可选的视觉变体，
+/// 只改 PageView 的 transformer，不改切集阈值与落定逻辑。
+enum EpisodePageTransition {
+  continuous, // 上下两页收尾连续（默认）
+  fade, // 淡入淡出
+  scale, // 缩放叠化
+  cube, // 立方体翻转
+  carousel, // 层叠卡片
+}
+
+EpisodePageTransition _readEpisodePageTransition(Object? value) =>
+    EpisodePageTransition.values.firstWhere(
+      (e) => e.name == value,
+      orElse: () => EpisodePageTransition.continuous,
+    );
+
 DetailSourceOrder _readDetailSourceOrder(Object? value) => value == 'appFirst'
     ? DetailSourceOrder.appFirst
     : DetailSourceOrder.webFirst;
@@ -52,6 +69,9 @@ class AppSettings {
       episodeSwipeHintShown;
   final int tvPageSize;
   final String catalogSort;
+
+  /// 竖向滑动切集的页面动效。默认连续收尾；老版本 JSON 缺字段时回退默认值。
+  final EpisodePageTransition episodePageTransition;
 
   /// Release checks: the switch, the tag the user dismissed with 忽略本次更新,
   /// and when a check last ran (epoch milliseconds, 0 for "never").
@@ -113,6 +133,7 @@ class AppSettings {
   const AppSettings({
     this.catalogSort = 'hot_score',
     this.tvPageSize = 30,
+    this.episodePageTransition = EpisodePageTransition.continuous,
     this.backgroundPlayback = false,
     this.backgroundDownloads = false,
     this.floatingPlayback = false,
@@ -186,6 +207,7 @@ class AppSettings {
     'autoLoadMore': autoLoadMore,
     'catalogSort': catalogSort,
     'tvPageSize': tvPageSize,
+    'episodePageTransition': episodePageTransition.name,
     'themeMode': themeMode,
     'defaultQuality': defaultQuality,
     'maxCacheFiles': maxCacheFiles,
@@ -211,6 +233,9 @@ class AppSettings {
     return AppSettings(
       catalogSort: read('catalogSort', defaults.catalogSort),
       tvPageSize: read('tvPageSize', defaults.tvPageSize),
+      episodePageTransition: _readEpisodePageTransition(
+        json['episodePageTransition'],
+      ),
       backgroundPlayback: read(
         'backgroundPlayback',
         defaults.backgroundPlayback,
@@ -285,6 +310,7 @@ class AppSettings {
   AppSettings copyWith({
     String? catalogSort,
     int? tvPageSize,
+    EpisodePageTransition? episodePageTransition,
     bool? backgroundPlayback,
     bool? backgroundDownloads,
     bool? floatingPlayback,
@@ -330,6 +356,8 @@ class AppSettings {
     ...toJson(),
     'catalogSort': catalogSort ?? this.catalogSort,
     'tvPageSize': tvPageSize ?? this.tvPageSize,
+    'episodePageTransition':
+        (episodePageTransition ?? this.episodePageTransition).name,
     'backgroundPlayback': backgroundPlayback ?? this.backgroundPlayback,
     'backgroundDownloads': backgroundDownloads ?? this.backgroundDownloads,
     'floatingPlayback': floatingPlayback ?? this.floatingPlayback,
