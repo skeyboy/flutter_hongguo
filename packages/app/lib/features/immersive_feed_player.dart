@@ -42,8 +42,12 @@ typedef FeedPlayerFactory = FeedPlayer Function(AppRuntime runtime);
 
 /// The feed's inline play request: page index (to reject stale requests after
 /// a swipe), the real detail, the episode index to play and its resume offset.
-typedef FeedPlayRequest =
-    void Function(int pageIndex, DramaDetail detail, int episodeIndex, Duration offset);
+typedef FeedPlayRequest = void Function(
+  int pageIndex,
+  DramaDetail detail,
+  int episodeIndex,
+  Duration offset,
+);
 
 /// Called before the feed hands the picture to another surface (the full
 /// PlayerPage): frees the inline player so the two never play at once.

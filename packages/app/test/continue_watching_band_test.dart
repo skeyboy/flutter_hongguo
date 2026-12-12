@@ -71,12 +71,16 @@ void main() {
       positionMs: 125000,
       durationMs: 180000,
     );
-    await tester.pumpWidget(
-      bandFor(await libraryWith([newest, done, oldest])),
-    );
+    await tester.pumpWidget(bandFor(await libraryWith([newest, done, oldest])));
 
-    expect(find.byKey(const ValueKey('continue-watching-band')), findsOneWidget);
-    expect(find.byKey(const ValueKey('continue-watching-title')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('continue-watching-band')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('continue-watching-title')),
+      findsOneWidget,
+    );
     expect(find.text('继续观看'), findsOneWidget);
     expect(find.byType(HorizontalWheel), findsOneWidget);
     expect(find.byType(DramaCover), findsNWidgets(2));
@@ -122,19 +126,12 @@ void main() {
   });
 
   testWidgets('maxItems 截断历史并重新编号卡片', (tester) async {
-    final records = [
-      for (var i = 1; i <= 10; i++) record(id: 'd$i', day: i),
-    ];
-    await tester.pumpWidget(
-      bandFor(await libraryWith(records), maxItems: 3),
-    );
+    final records = [for (var i = 1; i <= 10; i++) record(id: 'd$i', day: i)];
+    await tester.pumpWidget(bandFor(await libraryWith(records), maxItems: 3));
 
     expect(find.byType(DramaCover), findsNWidgets(3));
     for (var i = 0; i < 3; i++) {
-      expect(
-        find.byKey(ValueKey('continue-watching-card-$i')),
-        findsOneWidget,
-      );
+      expect(find.byKey(ValueKey('continue-watching-card-$i')), findsOneWidget);
     }
     expect(
       find.byKey(const ValueKey('continue-watching-card-3')),
@@ -144,9 +141,7 @@ void main() {
   });
 
   testWidgets('多卡片横滑不溢出且可滚动', (tester) async {
-    final records = [
-      for (var i = 1; i <= 10; i++) record(id: 'w$i', day: i),
-    ];
+    final records = [for (var i = 1; i <= 10; i++) record(id: 'w$i', day: i)];
     final library = await libraryWith(records);
     await tester.pumpWidget(
       MaterialApp(

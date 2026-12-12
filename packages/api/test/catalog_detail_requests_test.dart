@@ -20,9 +20,8 @@ class ScriptedDetailAdapter implements HttpClientAdapter {
   int _detailCalls = 0;
   ScriptedDetailAdapter(this.detailReplies);
 
-  int get detailRequests => requests
-      .where((r) => r.uri.path.contains('multi_video_detail'))
-      .length;
+  int get detailRequests =>
+      requests.where((r) => r.uri.path.contains('multi_video_detail')).length;
   int get webRequests => requests
       .where(
         (r) =>
@@ -84,33 +83,40 @@ CatalogClient client(ScriptedDetailAdapter adapter) => CatalogClient(
 );
 
 void main() {
-  test('详情请求形状：POST multi_video_detail/v1，键序 biz_param→dr_scene→series_id', () async {
-    final adapter = ScriptedDetailAdapter([
-      () => detailEnvelope(seriesEnvelope(sid, [
-        {'vid': '7661622467441478682', 'vid_index': 1},
-      ])),
-    ]);
-    final detail = await client(adapter).detail(sid);
-    expect(detail.episodes.single.vid, '7661622467441478682');
-    final request = adapter.requests.single;
-    expect(request.method, 'POST');
-    expect(request.uri.path, '/novel/player/multi_video_detail/v1');
-    expect(request.uri.path.contains('preload'), isFalse);
-    final body = adapter.bodies.single;
-    // 顶层键序与参考实现 episodesBody()（client.js:418-435）一致。
-    expect(body.keys.toList(), ['biz_param', 'dr_scene', 'series_id']);
-    expect(body['series_id'], sid);
-    expect(body['dr_scene'], 'preload');
-    expect((body['biz_param'] as Map)['screen_width_px'], '900');
-  });
+  test(
+    '详情请求形状：POST multi_video_detail/v1，键序 biz_param→dr_scene→series_id',
+    () async {
+      final adapter = ScriptedDetailAdapter([
+        () => detailEnvelope(
+          seriesEnvelope(sid, [
+            {'vid': '7661622467441478682', 'vid_index': 1},
+          ]),
+        ),
+      ]);
+      final detail = await client(adapter).detail(sid);
+      expect(detail.episodes.single.vid, '7661622467441478682');
+      final request = adapter.requests.single;
+      expect(request.method, 'POST');
+      expect(request.uri.path, '/novel/player/multi_video_detail/v1');
+      expect(request.uri.path.contains('preload'), isFalse);
+      final body = adapter.bodies.single;
+      // 顶层键序与参考实现 episodesBody()（client.js:418-435）一致。
+      expect(body.keys.toList(), ['biz_param', 'dr_scene', 'series_id']);
+      expect(body['series_id'], sid);
+      expect(body['dr_scene'], 'preload');
+      expect((body['biz_param'] as Map)['screen_width_px'], '900');
+    },
+  );
 
   test('空 data 第二次恢复成功；20 位大 vid 按字符串保留；成功后走缓存不再请求', () async {
     const bigVid = '18446744073709551615';
     final adapter = ScriptedDetailAdapter([
       () => detailEnvelope({}),
-      () => detailEnvelope(seriesEnvelope(sid, [
-        {'vid': bigVid, 'vid_index': 1},
-      ])),
+      () => detailEnvelope(
+        seriesEnvelope(sid, [
+          {'vid': bigVid, 'vid_index': 1},
+        ]),
+      ),
     ]);
     final catalog = client(adapter);
     final detail = await catalog.detail(sid);
@@ -135,8 +141,9 @@ void main() {
 
   test('data 没有请求的剧集条目时同样重试后抛错', () async {
     final adapter = ScriptedDetailAdapter([
-      () => detailEnvelope({'999999999999999999': {'video_data': {}}},
-      ),
+      () => detailEnvelope({
+        '999999999999999999': {'video_data': {}},
+      }),
     ]);
     await expectLater(
       client(adapter).detail(sid),
@@ -147,9 +154,11 @@ void main() {
 
   test('分集 series_id 与请求不一致时 fail-closed，立即抛错不重试', () async {
     final adapter = ScriptedDetailAdapter([
-      () => detailEnvelope(seriesEnvelope(sid, [
-        {'vid': '101', 'vid_index': 1, 'series_id': '999'},
-      ])),
+      () => detailEnvelope(
+        seriesEnvelope(sid, [
+          {'vid': '101', 'vid_index': 1, 'series_id': '999'},
+        ]),
+      ),
     ]);
     await expectLater(
       client(adapter).detail(sid),

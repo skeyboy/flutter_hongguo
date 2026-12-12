@@ -46,6 +46,7 @@
 - [体验设计](design/interaction-cache-v2.md)
 - [0.2.1 实现、设置验证与缓存验收](interaction-cache-validation.md)
 - [筛选词表与列表的 SQLite 缓存 + 差异 patch](design/catalog-sqlite-cache.md)：表设计、四条「不许删」护栏、DB-first 时序与 JSON→SQLite 迁移口径。
+- [架构评审核验（2026-12-12）](analysis/2026-12-12-架构评审核验.md)：逐条判定一份外包评审的结论，记录据此落地的依赖门禁/封面缓存/快照合并改动，以及被驳回的建议与原因。
 
 ## 投屏
 

@@ -176,11 +176,7 @@ void main() {
       final right = FocusNode(debugLabel: 'right');
       _disposeAfterTest(tester, [source, left, middle, right]);
       await tester.pumpWidget(
-        _verticalHost(source, [
-          (120, left),
-          (260, middle),
-          (420, right),
-        ]),
+        _verticalHost(source, [(120, left), (260, middle), (420, right)]),
       );
       await tester.pump();
       expect(source.hasFocus, isTrue);
@@ -210,11 +206,7 @@ void main() {
       // right starts at 168 (3px away): the right chip is what the eye reads
       // as aligned, even though neither box contains the centre.
       await tester.pumpWidget(
-        _verticalHost(
-          source,
-          [(40, left), (168, right)],
-          sourceWidth: 130,
-        ),
+        _verticalHost(source, [(40, left), (168, right)], sourceWidth: 130),
       );
       await tester.pump();
       expect(source.hasFocus, isTrue);

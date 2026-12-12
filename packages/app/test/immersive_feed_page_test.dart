@@ -40,10 +40,9 @@ class _FeedCatalog extends FakeCatalog {
   @override
   Future<DramaDetail> detail(String id) async =>
       _details[id] ??
-      DramaDetail(
-        Drama(id: id, title: '剧 $id', episodeCount: 1),
-        [Episode(vid: '$id-1', index: 1)],
-      );
+      DramaDetail(Drama(id: id, title: '剧 $id', episodeCount: 1), [
+        Episode(vid: '$id-1', index: 1),
+      ]);
 }
 
 Drama _drama(String id, String title) =>
@@ -51,10 +50,7 @@ Drama _drama(String id, String title) =>
 
 DramaDetail _twoEpisodes(String id, String title) => DramaDetail(
   Drama(id: id, title: title, episodeCount: 2),
-  [
-    Episode(vid: '$id-v7', index: 7),
-    Episode(vid: '$id-v8', index: 8),
-  ],
+  [Episode(vid: '$id-v7', index: 7), Episode(vid: '$id-v8', index: 8)],
 );
 
 // ---------------------------------------------------------------------------
@@ -128,25 +124,21 @@ Widget _app(
   AppRuntime runtime, {
   FeedPlayerFactory? playerFactory,
   FeedMultiEpisodeLaunch? launchPlayer,
-}) =>
-    MaterialApp(
-      home: ImmersiveFeedPage(
-        runtime: runtime,
-        playerFactory:
-            playerFactory ??
-            ((runtime) => FakeFeedPlayer(FakePlaybackLog(), 0)),
-        launchPlayer: launchPlayer ?? pushMultiEpisodePage,
-      ),
-    );
+}) => MaterialApp(
+  home: ImmersiveFeedPage(
+    runtime: runtime,
+    playerFactory:
+        playerFactory ?? ((runtime) => FakeFeedPlayer(FakePlaybackLog(), 0)),
+    launchPlayer: launchPlayer ?? pushMultiEpisodePage,
+  ),
+);
 
 /// 记录「进入多集连播页」的调用：(detail, 起播集下标, 续播偏移)。
 class LaunchLog {
   final calls = <({String dramaId, int episodeIndex, Duration offset})>[];
 
   FeedMultiEpisodeLaunch get stub => (context, runtime, detail, index, offset) {
-    calls.add(
-      (dramaId: detail.drama.id, episodeIndex: index, offset: offset),
-    );
+    calls.add((dramaId: detail.drama.id, episodeIndex: index, offset: offset));
     return Future.value();
   };
 }
@@ -166,74 +158,79 @@ void main() {
     expect(find.text('暂无热门短剧，请稍后重试'), findsOneWidget);
   });
 
-  testWidgets('vertical paging asks hot_score with the cursor and dedupes ids', (
-    tester,
-  ) async {
-    final catalog = _FeedCatalog([
-      CatalogPage([_drama('a', '剧A'), _drama('b', '剧B')], nextCursor: 'c1'),
-      CatalogPage([_drama('b', '剧B'), _drama('c', '剧C')]),
-    ]);
-    final runtime = FakeRuntime(catalog);
-    await tester.pumpWidget(_app(runtime));
-    await tester.pumpAndSettle();
+  testWidgets(
+    'vertical paging asks hot_score with the cursor and dedupes ids',
+    (tester) async {
+      final catalog = _FeedCatalog([
+        CatalogPage([_drama('a', '剧A'), _drama('b', '剧B')], nextCursor: 'c1'),
+        CatalogPage([_drama('b', '剧B'), _drama('c', '剧C')]),
+      ]);
+      final runtime = FakeRuntime(catalog);
+      await tester.pumpWidget(_app(runtime));
+      await tester.pumpAndSettle();
 
-    expect(catalog.lastGenre, 'short_play');
-    expect(catalog.lastSort, 'hot_score');
-    expect(find.byKey(const Key('immersive-feed-card-0')), findsOneWidget);
+      expect(catalog.lastGenre, 'short_play');
+      expect(catalog.lastSort, 'hot_score');
+      expect(find.byKey(const Key('immersive-feed-card-0')), findsOneWidget);
 
-    final pageView = tester.widget<PageView>(find.byType(PageView));
-    expect(pageView.scrollDirection, Axis.vertical);
-    pageView.controller!.jumpToPage(2);
-    await tester.pumpAndSettle();
+      final pageView = tester.widget<PageView>(find.byType(PageView));
+      expect(pageView.scrollDirection, Axis.vertical);
+      pageView.controller!.jumpToPage(2);
+      await tester.pumpAndSettle();
 
-    expect(catalog.browseCalls, 2);
-    expect(catalog.requestedCursors, [null, 'c1']);
-    // 第二页把「剧B」又发了一遍：去重后 index 2 必须是「剧C」。
-    expect(find.byKey(const Key('immersive-feed-card-2')), findsOneWidget);
-    final title = tester.widget<Text>(
-      find.byKey(const Key('immersive-feed-title-2')),
-    );
-    expect(title.data, '剧C');
-  });
+      expect(catalog.browseCalls, 2);
+      expect(catalog.requestedCursors, [null, 'c1']);
+      // 第二页把「剧B」又发了一遍：去重后 index 2 必须是「剧C」。
+      expect(find.byKey(const Key('immersive-feed-card-2')), findsOneWidget);
+      final title = tester.widget<Text>(
+        find.byKey(const Key('immersive-feed-title-2')),
+      );
+      expect(title.data, '剧C');
+    },
+  );
 
-  testWidgets('episode number comes from real detail episodes, not feed index', (
-    tester,
-  ) async {
-    final catalog = _FeedCatalog([
-      CatalogPage([_drama('d1', '真剧')]),
-    ], details: {
-      'd1': _twoEpisodes('d1', '真剧'),
-    });
-    await tester.pumpWidget(_app(FakeRuntime(catalog)));
-    await tester.pumpAndSettle();
+  testWidgets(
+    'episode number comes from real detail episodes, not feed index',
+    (tester) async {
+      final catalog = _FeedCatalog(
+        [
+          CatalogPage([_drama('d1', '真剧')]),
+        ],
+        details: {'d1': _twoEpisodes('d1', '真剧')},
+      );
+      await tester.pumpWidget(_app(FakeRuntime(catalog)));
+      await tester.pumpAndSettle();
 
-    expect(
-      find.descendant(
-        of: find.byKey(const Key('immersive-feed-card-0')),
-        matching: find.byKey(const Key('immersive-feed-episode-0')),
-      ),
-      findsOneWidget,
-    );
-    expect(find.textContaining('第 7 集'), findsOneWidget);
-    expect(find.textContaining('第 8 集'), findsNothing);
-    expect(find.textContaining('第 1 集'), findsNothing);
-    // 评论/分享没有后端：不画，也不造假计数。
-    expect(find.text('评论'), findsNothing);
-    expect(find.text('分享'), findsNothing);
-  });
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('immersive-feed-card-0')),
+          matching: find.byKey(const Key('immersive-feed-episode-0')),
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('第 7 集'), findsOneWidget);
+      expect(find.textContaining('第 8 集'), findsNothing);
+      expect(find.textContaining('第 1 集'), findsNothing);
+      // 评论/分享没有后端：不画，也不造假计数。
+      expect(find.text('评论'), findsNothing);
+      expect(find.text('分享'), findsNothing);
+    },
+  );
 
   testWidgets('a vertical swipe switches to the next drama and auto-plays it', (
     tester,
   ) async {
-    final catalog = _FeedCatalog([
-      CatalogPage([_drama('d1', '剧一'), _drama('d2', '剧二')]),
-    ], details: {
-      'd1': _twoEpisodes('d1', '剧一'),
-      'd2': DramaDetail(
-        Drama(id: 'd2', title: '剧二', episodeCount: 1),
-        [Episode(vid: 'd2-v9', index: 9)],
-      ),
-    });
+    final catalog = _FeedCatalog(
+      [
+        CatalogPage([_drama('d1', '剧一'), _drama('d2', '剧二')]),
+      ],
+      details: {
+        'd1': _twoEpisodes('d1', '剧一'),
+        'd2': DramaDetail(Drama(id: 'd2', title: '剧二', episodeCount: 1), [
+          Episode(vid: 'd2-v9', index: 9),
+        ]),
+      },
+    );
     final log = FakePlaybackLog();
     await tester.pumpWidget(
       _app(FakeRuntime(catalog), playerFactory: _fakeFactory(log)),
@@ -263,11 +260,12 @@ void main() {
   testWidgets(
     'a finished episode auto-opens the multi-episode page at the next episode',
     (tester) async {
-      final catalog = _FeedCatalog([
-        CatalogPage([_drama('d1', '剧一')]),
-      ], details: {
-        'd1': _twoEpisodes('d1', '剧一'),
-      });
+      final catalog = _FeedCatalog(
+        [
+          CatalogPage([_drama('d1', '剧一')]),
+        ],
+        details: {'d1': _twoEpisodes('d1', '剧一')},
+      );
       final log = FakePlaybackLog();
       final launches = LaunchLog();
       await tester.pumpWidget(
@@ -301,14 +299,16 @@ void main() {
   testWidgets(
     'finishing the last episode stays in the feed without pushing a page',
     (tester) async {
-      final catalog = _FeedCatalog([
-        CatalogPage([_drama('d1', '单集剧')]),
-      ], details: {
-        'd1': DramaDetail(
-          Drama(id: 'd1', title: '单集剧', episodeCount: 1),
-          [Episode(vid: 'd1-v1', index: 1)],
-        ),
-      });
+      final catalog = _FeedCatalog(
+        [
+          CatalogPage([_drama('d1', '单集剧')]),
+        ],
+        details: {
+          'd1': DramaDetail(Drama(id: 'd1', title: '单集剧', episodeCount: 1), [
+            Episode(vid: 'd1-v1', index: 1),
+          ]),
+        },
+      );
       final log = FakePlaybackLog();
       final launches = LaunchLog();
       await tester.pumpWidget(
@@ -335,9 +335,11 @@ void main() {
   testWidgets('follow writes a favorite into the personal library', (
     tester,
   ) async {
-    final runtime = FakeRuntime(_FeedCatalog([
-      CatalogPage([_drama('a', '追我')]),
-    ]));
+    final runtime = FakeRuntime(
+      _FeedCatalog([
+        CatalogPage([_drama('a', '追我')]),
+      ]),
+    );
     final library = personalLibraryFor(runtime);
     await tester.pumpWidget(_app(runtime));
     await tester.pumpAndSettle();
@@ -355,9 +357,11 @@ void main() {
   testWidgets('the feed is vertical: a horizontal swipe never pages', (
     tester,
   ) async {
-    final runtime = FakeRuntime(_FeedCatalog([
-      CatalogPage([_drama('a', '剧A'), _drama('b', '剧B')]),
-    ]));
+    final runtime = FakeRuntime(
+      _FeedCatalog([
+        CatalogPage([_drama('a', '剧A'), _drama('b', '剧B')]),
+      ]),
+    );
     await tester.pumpWidget(_app(runtime));
     await tester.pumpAndSettle();
 
@@ -376,11 +380,12 @@ void main() {
   testWidgets('resume position is read from PersonalLibrary.playbackStart', (
     tester,
   ) async {
-    final catalog = _FeedCatalog([
-      CatalogPage([_drama('d1', '真剧')]),
-    ], details: {
-      'd1': _twoEpisodes('d1', '真剧'),
-    });
+    final catalog = _FeedCatalog(
+      [
+        CatalogPage([_drama('d1', '真剧')]),
+      ],
+      details: {'d1': _twoEpisodes('d1', '真剧')},
+    );
     final runtime = FakeRuntime(catalog);
     final library = personalLibraryFor(runtime);
     await library.record(
@@ -410,15 +415,17 @@ void main() {
   testWidgets('PageUp/PageDown switch dramas just like vertical swipes', (
     tester,
   ) async {
-    final catalog = _FeedCatalog([
-      CatalogPage([_drama('d1', '剧一'), _drama('d2', '剧二')]),
-    ], details: {
-      'd1': _twoEpisodes('d1', '剧一'),
-      'd2': DramaDetail(
-        Drama(id: 'd2', title: '剧二', episodeCount: 1),
-        [Episode(vid: 'd2-v9', index: 9)],
-      ),
-    });
+    final catalog = _FeedCatalog(
+      [
+        CatalogPage([_drama('d1', '剧一'), _drama('d2', '剧二')]),
+      ],
+      details: {
+        'd1': _twoEpisodes('d1', '剧一'),
+        'd2': DramaDetail(Drama(id: 'd2', title: '剧二', episodeCount: 1), [
+          Episode(vid: 'd2-v9', index: 9),
+        ]),
+      },
+    );
     final log = FakePlaybackLog();
     await tester.pumpWidget(
       _app(FakeRuntime(catalog), playerFactory: _fakeFactory(log)),
@@ -445,11 +452,12 @@ void main() {
   testWidgets('entering the feed auto-plays the playbackStart episode', (
     tester,
   ) async {
-    final catalog = _FeedCatalog([
-      CatalogPage([_drama('d1', '真剧')]),
-    ], details: {
-      'd1': _twoEpisodes('d1', '真剧'),
-    });
+    final catalog = _FeedCatalog(
+      [
+        CatalogPage([_drama('d1', '真剧')]),
+      ],
+      details: {'d1': _twoEpisodes('d1', '真剧')},
+    );
     final log = FakePlaybackLog();
     await tester.pumpWidget(
       _app(FakeRuntime(catalog), playerFactory: _fakeFactory(log)),
@@ -465,11 +473,12 @@ void main() {
   });
 
   testWidgets('auto-play starts at the recorded resume offset', (tester) async {
-    final catalog = _FeedCatalog([
-      CatalogPage([_drama('d1', '真剧')]),
-    ], details: {
-      'd1': _twoEpisodes('d1', '真剧'),
-    });
+    final catalog = _FeedCatalog(
+      [
+        CatalogPage([_drama('d1', '真剧')]),
+      ],
+      details: {'d1': _twoEpisodes('d1', '真剧')},
+    );
     final runtime = FakeRuntime(catalog);
     await personalLibraryFor(runtime).record(
       WatchRecord(
@@ -482,9 +491,7 @@ void main() {
       ),
     );
     final log = FakePlaybackLog();
-    await tester.pumpWidget(
-      _app(runtime, playerFactory: _fakeFactory(log)),
-    );
+    await tester.pumpWidget(_app(runtime, playerFactory: _fakeFactory(log)));
     await tester.pumpAndSettle();
 
     expect(log.opens.single.vid, 'd1-v8');
@@ -494,15 +501,17 @@ void main() {
   testWidgets(
     'swiping to the next drama frees the old player and auto-plays the new one',
     (tester) async {
-      final catalog = _FeedCatalog([
-        CatalogPage([_drama('d1', '剧一'), _drama('d2', '剧二')]),
-      ], details: {
-        'd1': _twoEpisodes('d1', '剧一'),
-        'd2': DramaDetail(
-          Drama(id: 'd2', title: '剧二', episodeCount: 1),
-          [Episode(vid: 'd2-v9', index: 9)],
-        ),
-      });
+      final catalog = _FeedCatalog(
+        [
+          CatalogPage([_drama('d1', '剧一'), _drama('d2', '剧二')]),
+        ],
+        details: {
+          'd1': _twoEpisodes('d1', '剧一'),
+          'd2': DramaDetail(Drama(id: 'd2', title: '剧二', episodeCount: 1), [
+            Episode(vid: 'd2-v9', index: 9),
+          ]),
+        },
+      );
       final log = FakePlaybackLog();
       await tester.pumpWidget(
         _app(FakeRuntime(catalog), playerFactory: _fakeFactory(log)),
@@ -519,25 +528,20 @@ void main() {
       expect(log.players[0].disposed, isTrue);
       expect(log.liveCount, 1);
       expect(log.lastVid, 'd2-v9');
-      expect(
-        find.byKey(const ValueKey('feed-player-view-0')),
-        findsNothing,
-      );
-      expect(
-        find.byKey(const ValueKey('feed-player-view-1')),
-        findsOneWidget,
-      );
+      expect(find.byKey(const ValueKey('feed-player-view-0')), findsNothing);
+      expect(find.byKey(const ValueKey('feed-player-view-1')), findsOneWidget);
     },
   );
 
   testWidgets(
     'a failed auto-play degrades to the static card, shows the real error and retries',
     (tester) async {
-      final catalog = _FeedCatalog([
-        CatalogPage([_drama('d1', '真剧')]),
-      ], details: {
-        'd1': _twoEpisodes('d1', '真剧'),
-      });
+      final catalog = _FeedCatalog(
+        [
+          CatalogPage([_drama('d1', '真剧')]),
+        ],
+        details: {'d1': _twoEpisodes('d1', '真剧')},
+      );
       final log = FakePlaybackLog();
       await tester.pumpWidget(
         _app(
@@ -554,10 +558,7 @@ void main() {
       // 失败实例被释放，画面退回静态封面卡。
       expect(log.players.single.disposed, isTrue);
       expect(log.liveCount, 0);
-      expect(
-        find.byKey(const ValueKey('feed-player-view-0')),
-        findsNothing,
-      );
+      expect(find.byKey(const ValueKey('feed-player-view-0')), findsNothing);
       expect(
         find.byKey(const ValueKey('immersive-feed-playback-error-0')),
         findsOneWidget,
@@ -580,49 +581,43 @@ void main() {
         find.byKey(const ValueKey('immersive-feed-playback-error-0')),
         findsNothing,
       );
-      expect(
-        find.byKey(const ValueKey('feed-player-view-1')),
-        findsOneWidget,
-      );
+      expect(find.byKey(const ValueKey('feed-player-view-1')), findsOneWidget);
     },
   );
 
-  testWidgets(
-    'swiping away and back never keeps two live players at once',
-    (tester) async {
-      final catalog = _FeedCatalog([
+  testWidgets('swiping away and back never keeps two live players at once', (
+    tester,
+  ) async {
+    final catalog = _FeedCatalog(
+      [
         CatalogPage([_drama('d1', '剧一'), _drama('d2', '剧二')]),
-      ], details: {
+      ],
+      details: {
         'd1': _twoEpisodes('d1', '剧一'),
-        'd2': DramaDetail(
-          Drama(id: 'd2', title: '剧二', episodeCount: 1),
-          [Episode(vid: 'd2-v9', index: 9)],
-        ),
-      });
-      final log = FakePlaybackLog();
-      await tester.pumpWidget(
-        _app(FakeRuntime(catalog), playerFactory: _fakeFactory(log)),
-      );
-      await tester.pumpAndSettle();
+        'd2': DramaDetail(Drama(id: 'd2', title: '剧二', episodeCount: 1), [
+          Episode(vid: 'd2-v9', index: 9),
+        ]),
+      },
+    );
+    final log = FakePlaybackLog();
+    await tester.pumpWidget(
+      _app(FakeRuntime(catalog), playerFactory: _fakeFactory(log)),
+    );
+    await tester.pumpAndSettle();
 
-      final pageView = tester.widget<PageView>(find.byType(PageView));
-      pageView.controller!.jumpToPage(1);
-      await tester.pumpAndSettle();
-      expect(log.liveCount, 1);
+    final pageView = tester.widget<PageView>(find.byType(PageView));
+    pageView.controller!.jumpToPage(1);
+    await tester.pumpAndSettle();
+    expect(log.liveCount, 1);
 
-      pageView.controller!.jumpToPage(0);
-      await tester.pumpAndSettle();
+    pageView.controller!.jumpToPage(0);
+    await tester.pumpAndSettle();
 
-      expect(tester.takeException(), isNull);
-      expect(log.players, hasLength(3));
-      expect(log.liveCount, 1);
-      expect(log.lastVid, 'd1-v7');
-      // 三个实例都只被打开过自己那部剧的第一集。
-      expect(log.opens.map((o) => o.vid).toList(), [
-        'd1-v7',
-        'd2-v9',
-        'd1-v7',
-      ]);
-    },
-  );
+    expect(tester.takeException(), isNull);
+    expect(log.players, hasLength(3));
+    expect(log.liveCount, 1);
+    expect(log.lastVid, 'd1-v7');
+    // 三个实例都只被打开过自己那部剧的第一集。
+    expect(log.opens.map((o) => o.vid).toList(), ['d1-v7', 'd2-v9', 'd1-v7']);
+  });
 }

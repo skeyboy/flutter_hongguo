@@ -51,7 +51,7 @@ class ContinueWatchingBand extends StatelessWidget {
         _BandWheel(
           cards: [
             for (var i = 0; i < records.length; i++)
-            _card(context, records[i], i),
+              _card(context, records[i], i),
           ],
         ),
       ],

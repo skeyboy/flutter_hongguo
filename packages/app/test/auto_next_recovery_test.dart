@@ -41,18 +41,12 @@ void main() {
     );
   });
 
-  bool fail(Object error) => recovery.fail(
-    error,
-    active: () => active,
-    retry: retried.add,
-  );
+  bool fail(Object error) =>
+      recovery.fail(error, active: () => active, retry: retried.add);
 
   test('瞬时失败只安排一次延迟重播，重播目标就是自动切集的目标', () {
     recovery.begin(4);
-    expect(
-      fail(const PlaybackRuntimeError('platform view released')),
-      isTrue,
-    );
+    expect(fail(const PlaybackRuntimeError('platform view released')), isTrue);
     expect(recovery.pending, isTrue);
     expect(timers, hasLength(1));
     expect(timers.single.delay, const Duration(milliseconds: 800));

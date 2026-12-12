@@ -46,6 +46,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/flutter
+      - name: Guard the workspace topology and portable entries
+        run: python3 tool/ci/check_workspace_deps.py
       - name: Analyze Flutter application
         working-directory: packages/app
         run: flutter analyze

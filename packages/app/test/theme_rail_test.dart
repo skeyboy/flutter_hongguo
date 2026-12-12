@@ -310,9 +310,9 @@ void main() {
   /// 早先 MouseRegion 包在 AnimatedScale 外，chip 放大 4% 之后边沿会出现
   /// 「自己的 ink 还亮着、rim 已经灭了」的两层脱节。
   int litGlows() => find.byType(HoverGlow).evaluate().where((element) {
-        final state = (element as StatefulElement).state as dynamic;
-        return state.lit as bool;
-      }).length;
+    final state = (element as StatefulElement).state as dynamic;
+    return state.lit as bool;
+  }).length;
 
   testWidgets('hover lights one chip and no row paints a scrollbar', (
     tester,
@@ -324,7 +324,10 @@ void main() {
     final rail = find.byKey(const ValueKey('theme-rail'));
     final choices = find.byKey(const ValueKey('filter-choices-categories'));
     // 横滑照旧，但 track/thumb 不再出现在任何一条筛选行上。
-    expect(find.ancestor(of: rail, matching: find.byType(Scrollbar)), findsNothing);
+    expect(
+      find.ancestor(of: rail, matching: find.byType(Scrollbar)),
+      findsNothing,
+    );
     expect(
       find.ancestor(of: choices, matching: find.byType(Scrollbar)),
       findsNothing,

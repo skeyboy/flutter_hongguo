@@ -83,7 +83,9 @@ void main() {
         }
       });
 
-      Future<void> mountCells(List<(double center, String id)> positions) async {
+      Future<void> mountCells(
+        List<(double center, String id)> positions,
+      ) async {
         await t.pumpWidget(
           MaterialApp(
             home: Scaffold(

@@ -294,7 +294,9 @@ void main() {
     // 而不是换筛选」 has something it must not disturb.
     await tapRowChip(tester, find.byKey(const ValueKey('theme-rail-cate_7')));
     await openNarrow(tester);
-    await tester.tap(find.byKey(const ValueKey('filter-page-dim-gender-gender_1')));
+    await tester.tap(
+      find.byKey(const ValueKey('filter-page-dim-gender-gender_1')),
+    );
     await tester.pumpAndSettle();
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();

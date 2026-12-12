@@ -167,7 +167,9 @@ void main() {
     );
     await tester.pumpWidget(_pager(settled: <int>[], enabled: !blocked));
     expect(
-      tester.widget<EpisodeFollowPager>(find.byType(EpisodeFollowPager)).enabled,
+      tester
+          .widget<EpisodeFollowPager>(find.byType(EpisodeFollowPager))
+          .enabled,
       isTrue,
     );
 

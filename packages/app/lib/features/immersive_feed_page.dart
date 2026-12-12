@@ -37,14 +37,13 @@ Future<void> pushMultiEpisodePage(
 );
 
 /// [ImmersiveFeedPage.launchPlayer] 的签名：context 由卡片在推入时提供。
-typedef FeedMultiEpisodeLaunch =
-    Future<void> Function(
-      BuildContext context,
-      AppRuntime runtime,
-      DramaDetail detail,
-      int episodeIndex,
-      Duration offset,
-    );
+typedef FeedMultiEpisodeLaunch = Future<void> Function(
+  BuildContext context,
+  AppRuntime runtime,
+  DramaDetail detail,
+  int episodeIndex,
+  Duration offset,
+);
 
 class _BrowseSnapshot {
   final List<Drama> items;
@@ -146,7 +145,10 @@ class _ImmersiveFeedPageState extends State<ImmersiveFeedPage> {
 
   static List<Drama> _dedupe(Iterable<Drama> source) {
     final seen = <String>{};
-    return [for (final drama in source) if (seen.add(drama.id)) drama];
+    return [
+      for (final drama in source)
+        if (seen.add(drama.id)) drama,
+    ];
   }
 
   /// 从第一页重取。请求挂在自己的 scope 与 revision 上：切 tab / 换源后迟到的
@@ -284,7 +286,12 @@ class _ImmersiveFeedPageState extends State<ImmersiveFeedPage> {
     final deferred = _deferredPlay;
     _deferredPlay = null;
     if (deferred != null && deferred.pageIndex == index) {
-      _requestPlay(index, deferred.detail, deferred.episodeIndex, deferred.offset);
+      _requestPlay(
+        index,
+        deferred.detail,
+        deferred.episodeIndex,
+        deferred.offset,
+      );
     }
     // 末尾那张是加载 / 重试卡，不是一部剧；靠近它就开始下一页。
     if (index >= _items.length - 1) unawaited(_more());
@@ -292,7 +299,12 @@ class _ImmersiveFeedPageState extends State<ImmersiveFeedPage> {
 
   /// 卡片请求自动播放（切剧进入新页 / 集内切集 / 从独立播放页返回 / 重试）。
   /// 同页请求复用现有实例原地换源，绝不新建第二个播放器。
-  void _requestPlay(int pageIndex, DramaDetail detail, int episodeIndex, Duration offset) {
+  void _requestPlay(
+    int pageIndex,
+    DramaDetail detail,
+    int episodeIndex,
+    Duration offset,
+  ) {
     _playQueue = _playQueue
         .then((_) => _startPlayback(pageIndex, detail, episodeIndex, offset))
         // 队列必须存活：一条失败不能拖垮后续的释放与播放。
@@ -318,7 +330,9 @@ class _ImmersiveFeedPageState extends State<ImmersiveFeedPage> {
       return;
     }
     final episodes = detail.episodes;
-    if (episodes.isEmpty || episodeIndex < 0 || episodeIndex >= episodes.length) {
+    if (episodes.isEmpty ||
+        episodeIndex < 0 ||
+        episodeIndex >= episodes.length) {
       return;
     }
     var player = _player;

@@ -81,7 +81,7 @@ hongguo_core  六头签名 · URL 解码 · Spade v1 · 样本 AES-CTR 解密 ·
 
 | 包 | 版本 | 职责 | 平台边界 |
 |---|---|---|---|
-| [hongguo_core](packages/core/README.md) | 0.2.0 | 签名、密钥解包、MP4/CENC 加解密、离线诊断 | `hongguo_core.dart` 纯 Dart 且 Web 安全；`hongguo_native.dart` 才引入文件随机访问与 isolate 解密 |
+| [hongguo_core](packages/core/README.md) | 0.2.0 | 签名、密钥解包、MP4/CENC 加解密、离线诊断 | `hongguo_core.dart` 纯 Dart 且 Web 安全（门禁按传递 import 校验）；`hongguo_native.dart` 才引入文件随机访问、isolate 解密与合成的文件侧 sink |
 | [hongguo_api](packages/api/README.md) | 0.2.1 | 内容接口、取址、重试与并发合并、媒体缓存 | 依赖 Dio；`hongguo_api.dart` 再导出了需要 `dart:io` 的设备注册模块，**不再完全 Web 安全** |
 | [hongguo_update](packages/update/lib/hongguo_update.dart) | 0.1.0 | Release feed、版本比较、提示决策表、按设备选件、下载 + SHA-256 校验 | 无 Flutter，但需要 `dart:io` |
 | [hongguo_cast](packages/cast/README.md) | 0.2.0 | SSDP、设备描述、SOAP、DIDL-Lite、局域网媒体源、会话状态机 | 无 Flutter，但组播与 `HttpServer` 需要 `dart:io` |
@@ -175,12 +175,12 @@ App 首次运行只在私有支持目录建立设备身份与缓存目录，不�
 ./tool/verify_native.sh macos   # 真实窗口播放/seek，使用模拟媒体响应，不请求真实上游
 ```
 
-`verify_all.sh` 依次执行：`pub get` → `dart format --set-exit-if-changed packages tool` → `dart analyze --fatal-infos` → core/api/update/cast 四包 `dart test` → DIDL 严格解析（`verify_cast_didl.dart` + `verify_didl_namespaces.py`）→ tv/app `flutter test` → `tool/verify_portable.dart` 的 AOT 与 JS 双端 oracle 对拍 → `dart run tool/verify_media.dart` 离线解密（存在 ffmpeg 时再解码校验）。
+`verify_all.sh` 依次执行：`pub get` → `dart format --set-exit-if-changed packages tool` → `dart analyze --fatal-infos` → `tool/ci/check_workspace_deps.py`（分层方向、未声明的同仓 import、纯 Dart 入口不触 `dart:io`）→ core/api/update/cast 四包 `dart test` → DIDL 严格解析（`verify_cast_didl.dart` + `verify_didl_namespaces.py`）→ tv/app `flutter test` → `tool/verify_portable.dart` 的 AOT 与 JS 双端 oracle 对拍 → `dart run tool/verify_media.dart` 离线解密（存在 ffmpeg 时再解码校验）。
 
 两项不在 `verify_all.sh` 内，需单跑：
 
 ```bash
-python3 -m unittest discover -s tool/ci/tests -v                    # 打包契约测试
+python3 -m unittest discover -s tool/ci/tests -v                    # 打包契约测试 + workspace 门禁单测
 cd packages/app && ../../.fvm/flutter_sdk/bin/flutter test \
   test/tv_settings_test.dart --dart-define=HONGGUO_TV=true          # TV flavor 设置面
 ```

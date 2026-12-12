@@ -53,10 +53,7 @@ ResponseBody singleSuccess({required String encoding, required String shape}) {
     default:
       throw ArgumentError(shape);
   }
-  return ResponseBody.fromString(
-    jsonEncode({'code': 0, 'data': data}),
-    200,
-  );
+  return ResponseBody.fromString(jsonEncode({'code': 0, 'data': data}), 200);
 }
 
 class SingleAdapter implements HttpClientAdapter {
@@ -117,10 +114,7 @@ class SingleAdapter implements HttpClientAdapter {
       );
       // `cdid` sits right before `channel`, mirroring the Kotlin insertion.
       final rawQuery = options.uri.query;
-      expect(
-        rawQuery.indexOf('cdid='),
-        lessThan(rawQuery.indexOf('channel=')),
-      );
+      expect(rawQuery.indexOf('cdid='), lessThan(rawQuery.indexOf('channel=')));
       final query = options.uri.queryParameters;
       expect(query['ac'], 'wifi');
       expect(query['version_code'], '74332');

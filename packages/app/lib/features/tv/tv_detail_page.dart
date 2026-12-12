@@ -16,6 +16,7 @@ import '../downloads_page.dart';
 import '../player_page.dart';
 import '../../personal/favorite_button.dart';
 import '../source_switch_sheet.dart';
+import '../../widgets/cover_decode_size.dart';
 
 class TvDetailPage extends StatefulWidget {
   final AppRuntime runtime;
@@ -102,6 +103,12 @@ class _TvDetailPageState extends State<TvDetailPage> {
     // 深色下保持原来的暗色海报墙；浅色下换成亮底 + 浅色蒙层，让正文的深色
     // 文字有足够对比度，而不是把强加的深色主题留在浅色模式里。
     final dark = Theme.of(context).brightness == Brightness.dark;
+    // sigma 32 的模糊加上约一半的压暗之后，海报的细节本来就留不下来：按面板
+    // 实际像素解码，而不是让一张原始大图占满解码缓存。
+    final decodeWidth = coverDecodeBucket(
+      MediaQuery.sizeOf(context).width,
+      MediaQuery.devicePixelRatioOf(context),
+    );
     return ExcludeFocus(
       key: const ValueKey('tv-detail-backdrop'),
       child: IgnorePointer(
@@ -149,6 +156,7 @@ class _TvDetailPageState extends State<TvDetailPage> {
                         fit: BoxFit.cover,
                         width: double.infinity,
                         height: double.infinity,
+                        memCacheWidth: decodeWidth == 0 ? null : decodeWidth,
                         placeholder: (_, _) => const SizedBox.shrink(),
                         errorWidget: (_, _, _) => const SizedBox.shrink(),
                       ),

@@ -55,10 +55,19 @@ void main() {
       findsOneWidget,
       reason: '有未看完记录时横带必须接入发现页首屏',
     );
-    expect(find.byKey(const ValueKey('continue-watching-title')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('continue-watching-title')),
+      findsOneWidget,
+    );
     // 3 条记录里 1 条 finished，横带应只渲染 2 张（过滤已完成）。
-    expect(find.byKey(const ValueKey('continue-watching-card-0')), findsOneWidget);
-    expect(find.byKey(const ValueKey('continue-watching-card-1')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('continue-watching-card-0')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('continue-watching-card-1')),
+      findsOneWidget,
+    );
     expect(
       find.byKey(const ValueKey('continue-watching-card-2')),
       findsNothing,

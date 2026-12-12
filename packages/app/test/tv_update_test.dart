@@ -102,10 +102,8 @@ class _RecordingInstall extends UpdateController {
 
 Widget _tvShell({required Widget home}) => MaterialApp(
   navigatorObservers: [macPlaybackRoutes],
-  builder: (context, inner) => TvEnvironment(
-    enabled: true,
-    child: TvNavigation(child: inner!),
-  ),
+  builder: (context, inner) =>
+      TvEnvironment(enabled: true, child: TvNavigation(child: inner!)),
   home: home,
 );
 
@@ -132,9 +130,7 @@ FocusNode? _nodeByKey(WidgetTester t, Key key) {
 String? get _focus => FocusManager.instance.primaryFocus?.debugLabel;
 
 void main() {
-  testWidgets('TV settings shows 更新 and 检查更新 is a remote target', (
-    t,
-  ) async {
+  testWidgets('TV settings shows 更新 and 检查更新 is a remote target', (t) async {
     await _tvView(t);
     final runtime = FakeRuntime();
     addTearDown(runtime.dispose);
@@ -153,7 +149,10 @@ void main() {
       matching: find.byType(Card),
     );
     expect(section, findsOneWidget);
-    expect(find.descendant(of: section, matching: find.text('更新')), findsOneWidget);
+    expect(
+      find.descendant(of: section, matching: find.text('更新')),
+      findsOneWidget,
+    );
     final check = find.byKey(const Key('检查更新'));
     expect(check, findsOneWidget);
     expect(t.widget<TvFocusable>(check).label, contains('检查更新'));
@@ -175,7 +174,10 @@ void main() {
       final runtime = FakeRuntime();
       addTearDown(runtime.dispose);
       final feed = _CountingFeed(_currentJson());
-      sharedUpdateController(runtime, transport: Dio()..httpClientAdapter = feed);
+      sharedUpdateController(
+        runtime,
+        transport: Dio()..httpClientAdapter = feed,
+      );
       await t.pumpWidget(
         ProviderScope(
           overrides: [runtimeProvider.overrideWith((_) async => runtime)],
@@ -192,9 +194,7 @@ void main() {
     skip: !tvBuild,
   );
 
-  testWidgets('TV prompt autofocuses 立即更新 and Back dismisses it', (
-    t,
-  ) async {
+  testWidgets('TV prompt autofocuses 立即更新 and Back dismisses it', (t) async {
     await _tvView(t);
     final controller = _RecordingInstall()..offer = fixtureRelease();
     await t.pumpWidget(
@@ -202,8 +202,7 @@ void main() {
         home: Scaffold(
           body: Builder(
             builder: (context) => FilledButton(
-              onPressed: () =>
-                  unawaited(showUpdateDialog(context, controller)),
+              onPressed: () => unawaited(showUpdateDialog(context, controller)),
               child: const Text('打开更新提示'),
             ),
           ),
@@ -260,8 +259,7 @@ void main() {
         home: Scaffold(
           body: Builder(
             builder: (context) => FilledButton(
-              onPressed: () =>
-                  unawaited(showUpdateDialog(context, controller)),
+              onPressed: () => unawaited(showUpdateDialog(context, controller)),
               child: const Text('打开更新提示'),
             ),
           ),

@@ -179,7 +179,8 @@ class _TvSidebarShellState extends State<_TvSidebarShell> {
     if (runtime is! ConfigurableRuntime) return;
     final current = runtime.settings.themeMode;
     final brightness = Theme.of(context).brightness;
-    final isDark = current == 'dark' ||
+    final isDark =
+        current == 'dark' ||
         (current != 'light' && brightness == Brightness.dark);
     final next = isDark ? 'light' : 'dark';
     try {
@@ -193,6 +194,7 @@ class _TvSidebarShellState extends State<_TvSidebarShell> {
       // 存储失败时保持原主题，不给遥控留下无反馈的空按。
     }
   }
+
   final panes = List.generate(
     6,
     (i) => FocusScopeNode(
@@ -335,24 +337,24 @@ class _TvSidebarShellState extends State<_TvSidebarShell> {
                                   _enterRight();
                                   return KeyEventResult.handled;
                                 }
-                                  if (key == LogicalKeyboardKey.arrowUp ||
-                                      key == LogicalKeyboardKey.arrowDown) {
-                                    final next =
-                                        i +
-                                        (key == LogicalKeyboardKey.arrowUp
-                                            ? -1
-                                            : 1);
-                                    if (next >= 0 && next < nav.length) {
-                                      nav[next].requestFocus();
-                                    } else if (key ==
-                                            LogicalKeyboardKey.arrowDown &&
-                                        i == nav.length - 1) {
-                                      // 最后一个目的地向下落到主题入口（不在
-                                      // nav[] 里），D-pad 全程可达且不改索引。
-                                      themeNode.requestFocus();
-                                    }
-                                    return KeyEventResult.handled;
+                                if (key == LogicalKeyboardKey.arrowUp ||
+                                    key == LogicalKeyboardKey.arrowDown) {
+                                  final next =
+                                      i +
+                                      (key == LogicalKeyboardKey.arrowUp
+                                          ? -1
+                                          : 1);
+                                  if (next >= 0 && next < nav.length) {
+                                    nav[next].requestFocus();
+                                  } else if (key ==
+                                          LogicalKeyboardKey.arrowDown &&
+                                      i == nav.length - 1) {
+                                    // 最后一个目的地向下落到主题入口（不在
+                                    // nav[] 里），D-pad 全程可达且不改索引。
+                                    themeNode.requestFocus();
                                   }
+                                  return KeyEventResult.handled;
+                                }
                                 if (key == LogicalKeyboardKey.arrowLeft) {
                                   return KeyEventResult.handled;
                                 }
@@ -435,9 +437,7 @@ class _TvSidebarShellState extends State<_TvSidebarShell> {
                               '上下切换栏目\n向右进入 · 向左返回',
                               style: TextStyle(
                                 fontSize: 16,
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSurface
+                                color: Theme.of(context).colorScheme.onSurface
                                     .withValues(alpha: 0.7),
                               ),
                             ),
@@ -472,10 +472,7 @@ class _FeedArgs {
 class _ContinueWatchingHero extends StatefulWidget {
   final WatchRecord record;
   final VoidCallback onActivate;
-  const _ContinueWatchingHero({
-    required this.record,
-    required this.onActivate,
-  });
+  const _ContinueWatchingHero({required this.record, required this.onActivate});
   @override
   State<_ContinueWatchingHero> createState() => _ContinueWatchingHeroState();
 }
@@ -501,7 +498,7 @@ class _ContinueWatchingHeroState extends State<_ContinueWatchingHero> {
     final progress = record.completed
         ? '已看完，可重看'
         : '观看至 ${record.positionMs ~/ 60000}:'
-            '${((record.positionMs ~/ 1000) % 60).toString().padLeft(2, '0')}';
+              '${((record.positionMs ~/ 1000) % 60).toString().padLeft(2, '0')}';
     // 固定高度：焦点展开详情时不推动下方题材 rail，避免焦点几何来回跳动。
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
@@ -533,10 +530,7 @@ class _ContinueWatchingHeroState extends State<_ContinueWatchingHero> {
                   const SizedBox(width: 10),
                   const Text(
                     '继续观看',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                    ),
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                   ),
                 ],
               ),

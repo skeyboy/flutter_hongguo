@@ -467,7 +467,8 @@ void main() {
               'name': name,
               'size': 36447668,
               'digest': 'sha256:${'ab' * 32}',
-              'browser_download_url': 'https://objects.githubusercontent.com/$name',
+              'browser_download_url':
+                  'https://objects.githubusercontent.com/$name',
               'content_type': 'application/octet-stream',
             },
         ],
@@ -517,10 +518,14 @@ void main() {
     // APK is then the file this device would fetch -- the install is its way
     // back to the television experience.
     final release = ReleaseInfo.fromJson(
-      jsonDecode(_releaseJson(files: const [
-        'Hongguo-9.9.9-android-arm64-v8a.apk',
-        'Hongguo-9.9.9-android-tv-arm64-v8a.apk',
-      ])) as Map<String, dynamic>,
+      jsonDecode(
+        _releaseJson(
+          files: const [
+            'Hongguo-9.9.9-android-arm64-v8a.apk',
+            'Hongguo-9.9.9-android-tv-arm64-v8a.apk',
+          ],
+        ),
+      ) as Map<String, dynamic>,
     );
     final controller = UpdateController(
       dio: Dio(),
@@ -542,8 +547,10 @@ void main() {
     await controller.resolveDeviceIsTv();
     expect(controller.effectiveIsTv, isTrue);
     final tvTarget = UpdateTarget(platform: ReleasePlatform.androidTV);
-    expect(tvTarget.installer(release)?.name,
-        contains('android-tv-arm64-v8a.apk'));
+    expect(
+      tvTarget.installer(release)?.name,
+      contains('android-tv-arm64-v8a.apk'),
+    );
 
     // Cached: a second call never asks the device again and stays on TV.
     await controller.resolveDeviceIsTv();
@@ -552,10 +559,14 @@ void main() {
 
   test('a real phone flavor stays on the phone APK', () async {
     final release = ReleaseInfo.fromJson(
-      jsonDecode(_releaseJson(files: const [
-        'Hongguo-9.9.9-android-arm64-v8a.apk',
-        'Hongguo-9.9.9-android-tv-arm64-v8a.apk',
-      ])) as Map<String, dynamic>,
+      jsonDecode(
+        _releaseJson(
+          files: const [
+            'Hongguo-9.9.9-android-arm64-v8a.apk',
+            'Hongguo-9.9.9-android-tv-arm64-v8a.apk',
+          ],
+        ),
+      ) as Map<String, dynamic>,
     );
     final controller = UpdateController(
       dio: Dio(),

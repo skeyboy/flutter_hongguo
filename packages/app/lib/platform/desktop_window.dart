@@ -86,13 +86,20 @@ abstract final class DesktopWindow {
   /// Windows/Linux 由 window_manager 在指针按下期间发起系统拖动。
   static Future<void> startDrag() {
     if (macHost) return MacWindow.invoke('drag');
-    return _windows(() => windowManager.startDragging(), available: desktopHost);
+    return _windows(
+      () => windowManager.startDragging(),
+      available: desktopHost,
+    );
   }
 
   /// 按视频宽高比调整窗口高度并锁比例：宽度不变、高度改为 width/ratio，
   /// 使画面铺满窗口且不再出现黑边。比例尚未拿到（0/异常）时保持原样。
   static Future<void> fitVideoAspect(double ratio) {
-    if (!ratio.isFinite || ratio <= 0 || ratio > 10 || !desktopHost || macHost) {
+    if (!ratio.isFinite ||
+        ratio <= 0 ||
+        ratio > 10 ||
+        !desktopHost ||
+        macHost) {
       return Future.value();
     }
     return _windows(() async {

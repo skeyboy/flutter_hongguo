@@ -173,10 +173,7 @@ void main() {
     // The page's first grid request was made before the viewer touched
     // anything: same genre, same theme -- one state, not a copy.
     expect(catalog.filtered.last.genre, 'short_play');
-    expect(
-      catalog.filtered.last.dims['category_dim_theme'],
-      ['cate_7'],
-    );
+    expect(catalog.filtered.last.dims['category_dim_theme'], ['cate_7']);
     expect(tester.takeException(), isNull);
   });
 
@@ -188,12 +185,11 @@ void main() {
     );
     await tester.pumpAndSettle();
     // The query the page's own grid asked for now carries the pick.
-    expect(
-      catalog.filtered.last.dims['category_dim_role'],
-      ['role_1'],
-    );
+    expect(catalog.filtered.last.dims['category_dim_role'], ['role_1']);
     // 「不限」 puts it back: an empty key is what upstream expects.
-    await tester.tap(find.byKey(const ValueKey('filter-page-any-category_dim_role')));
+    await tester.tap(
+      find.byKey(const ValueKey('filter-page-any-category_dim_role')),
+    );
     await tester.pumpAndSettle();
     expect(
       catalog.filtered.last.dims.containsKey('category_dim_role'),
@@ -210,7 +206,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const ValueKey('filter-page-genre-comic_series')));
+    await tester.tap(
+      find.byKey(const ValueKey('filter-page-genre-comic_series')),
+    );
     await tester.pumpAndSettle();
     // The pick belonged to the type that went away: the query the new type's
     // grid asked carries no 维度 at all, and the clearing was said out loud.
@@ -261,10 +259,7 @@ void main() {
     // The next page was asked with the cursor the first one handed back, and
     // its rows are appended, not swapped in.
     expect(catalog.filtered.last.cursor, '18');
-    expect(
-      catalog.filtered.last.seen,
-      contains('123'),
-    );
+    expect(catalog.filtered.last.seen, contains('123'));
     expect(find.byKey(const ValueKey('filter-page-card-123')), findsOneWidget);
     expect(find.byKey(const ValueKey('filter-page-card-124')), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -403,9 +398,11 @@ void main() {
     expect(Focus.of(tester.element(first)).hasFocus, isTrue);
     await tester.pump(const Duration(milliseconds: 250));
     expect(
-      tester.widget<AnimatedScale>(
-        find.ancestor(of: first, matching: find.byType(AnimatedScale)),
-      ).scale,
+      tester
+          .widget<AnimatedScale>(
+            find.ancestor(of: first, matching: find.byType(AnimatedScale)),
+          )
+          .scale,
       closeTo(1.04, 0.001),
     );
 
@@ -414,9 +411,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(Focus.of(tester.element(second)).hasFocus, isTrue);
     expect(
-      tester.widget<AnimatedScale>(
-        find.ancestor(of: second, matching: find.byType(AnimatedScale)),
-      ).scale,
+      tester
+          .widget<AnimatedScale>(
+            find.ancestor(of: second, matching: find.byType(AnimatedScale)),
+          )
+          .scale,
       closeTo(1.04, 0.001),
     );
     expect(tester.takeException(), isNull);
@@ -426,10 +425,7 @@ void main() {
     await mountPage(tester, FilterPageCatalog());
     await openPage(tester);
     final chip = find.byKey(const ValueKey('filter-page-theme-all'));
-    final scale = find.ancestor(
-      of: chip,
-      matching: find.byType(AnimatedScale),
-    );
+    final scale = find.ancestor(of: chip, matching: find.byType(AnimatedScale));
     expect(tester.widget<AnimatedScale>(scale).scale, 1.0);
     // rim 圆角跟随 M3 ChoiceChip 的 8，和 library_page 题材 chip 同一条契约；
     // 不再是一圈落在 chip 内侧、读成错位边框的 18。
@@ -489,7 +485,10 @@ void main() {
     await nearBottom(tester);
     // 自动加载问了第二页、失败，结果尾部露出显式重试入口。
     expect(catalog.filtered.length, 2);
-    expect(find.byKey(const ValueKey('filter-page-more-retry')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('filter-page-more-retry')),
+      findsOneWidget,
+    );
 
     // 继续在底部附近滑动：不该再刷出一串注定失败的请求。
     final scroll = await nearBottom(tester);
@@ -512,7 +511,10 @@ void main() {
     await openPage(tester);
 
     await nearBottom(tester);
-    expect(find.byKey(const ValueKey('filter-page-more-retry')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('filter-page-more-retry')),
+      findsOneWidget,
+    );
 
     // 上滑把筛选带带回手边，换一个题材——这是一次全新的提问。
     final results = find.byKey(const ValueKey('filter-page-results'));
@@ -548,7 +550,10 @@ void main() {
     await tester.pumpAndSettle();
     // 收起：带退场，留一条常驻窄条，结果列表仍在。
     expect(find.byKey(const ValueKey('filter-page-band')), findsNothing);
-    expect(find.byKey(const ValueKey('filter-page-drawer-peek')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('filter-page-drawer-peek')),
+      findsOneWidget,
+    );
     expect(find.byKey(const ValueKey('filter-page-results')), findsOneWidget);
 
     await tester.tap(toggle);
@@ -564,7 +569,10 @@ void main() {
     await openPage(tester);
     await tester.tap(find.byKey(const ValueKey('filter-page-drawer-toggle')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('filter-page-drawer-peek')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('filter-page-drawer-peek')),
+      findsOneWidget,
+    );
 
     await tester.tap(find.byKey(const ValueKey('filter-page-drawer-peek')));
     await tester.pumpAndSettle();
@@ -582,7 +590,10 @@ void main() {
     await tester.drag(handle, const Offset(0, -60));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('filter-page-band')), findsNothing);
-    expect(find.byKey(const ValueKey('filter-page-drawer-peek')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('filter-page-drawer-peek')),
+      findsOneWidget,
+    );
 
     await tester.drag(
       find.byKey(const ValueKey('filter-page-drawer-peek')),

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -14,6 +15,19 @@ class MemoryBackend implements PreferencesBackend {
   Future<void> write(Map<String, dynamic> value) async {
     if (failWrite) throw StateError('disk full');
     data = jsonDecode(jsonEncode(value)) as Map<String, dynamic>;
+  }
+}
+
+/// Holds the first write open so a second mutation arrives while it is still in
+/// flight, which is the only window where snapshots can be coalesced.
+class ParkingBackend extends MemoryBackend {
+  final parked = Completer<void>();
+  int writes = 0;
+  @override
+  Future<void> write(Map<String, dynamic> value) async {
+    writes++;
+    await parked.future;
+    await super.write(value);
   }
 }
 
@@ -158,5 +172,40 @@ void main() {
       );
     }
     expect(await cache.detailForVideo('11'), isNull);
+  });
+  test('changes made during a write share one trailing snapshot', () async {
+    final backend = ParkingBackend();
+    final cache = LibraryCache(
+      backend: backend,
+      now: () => DateTime(2026, 10, 19),
+    );
+    final pending = Future.wait([
+      cache.writeFeed(
+        'recommend',
+        const CatalogPage([Drama(id: '1', title: '第一')]),
+      ),
+      cache.writeFeed(
+        'genre',
+        const CatalogPage([Drama(id: '2', title: '第二')]),
+      ),
+      cache.rememberDetail(
+        const DramaDetail(Drama(id: '2', title: '第二'), [
+          Episode(vid: '21', index: 1),
+        ]),
+      ),
+    ]);
+    // The first snapshot is parked inside the backend; the two later mutations
+    // are already in memory and must not each queue a full snapshot of their own.
+    await pumpEventQueue();
+    expect(backend.writes, 1);
+    backend.parked.complete();
+    await pending;
+    expect(backend.writes, 2);
+    final restarted = LibraryCache(
+      backend: backend,
+      now: () => DateTime(2026, 10, 19),
+    );
+    expect((await restarted.readFeed('genre'))!.page.items.single.id, '2');
+    expect((await restarted.detailForVideo('21'))!.drama.id, '2');
   });
 }

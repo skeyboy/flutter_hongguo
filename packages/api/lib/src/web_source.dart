@@ -168,12 +168,11 @@ WebEpisodeList? parseEpisodeListHtml(String html, String seriesId) {
         min(int.parse(accessibleText), vids.length)
       : null;
   final declared = num.tryParse(
-        _text(
-          detail['episode_cnt'] ??
-              _map(detail['series_episode_info'])['episode_cnt'],
-        ),
-      )
-      ?.toInt();
+    _text(
+      detail['episode_cnt'] ??
+          _map(detail['series_episode_info'])['episode_cnt'],
+    ),
+  )?.toInt();
   return WebEpisodeList(
     seriesId: actualSid,
     seriesTitle: detail['series_name'] is String
@@ -183,8 +182,9 @@ WebEpisodeList? parseEpisodeListHtml(String html, String seriesId) {
         ? detail['series_cover'] as String
         : '',
     vids: vids,
-    episodeCount:
-        declared != null && declared > vids.length ? declared : vids.length,
+    episodeCount: declared != null && declared > vids.length
+        ? declared
+        : vids.length,
     accessibleEpisodes: accessible,
   );
 }

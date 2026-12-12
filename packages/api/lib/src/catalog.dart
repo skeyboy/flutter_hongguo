@@ -957,9 +957,7 @@ class CatalogClient
   static bool _partialDetail(DramaDetail detail) {
     final total = detail.drama.episodeCount;
     if (total > 0 && detail.episodes.length < total) return true;
-    return detail.episodes.any(
-      (e) => !RegExp(r'^\d{1,30}$').hasMatch(e.vid),
-    );
+    return detail.episodes.any((e) => !RegExp(r'^\d{1,30}$').hasMatch(e.vid));
   }
 
   Future<DramaDetail> _detail(String id) async {
@@ -985,6 +983,7 @@ class CatalogClient
     );
     return result;
   }
+
   /// App 分集接口。端点已从 `multi_video_detail/preload/v1` 迁移到
   /// `multi_video_detail/v1`（参考实现 hongguo-web 478756d、hongguo-android
   /// 7b01176：preload 路径上游恒定回 200 空体）；请求体字段与参考一致，仅
@@ -1155,8 +1154,7 @@ class CatalogClient
     }
 
     final declared = int.tryParse(
-      RegExp(r'"episode_cnt"\s*:\s*"?(\d+)"?').firstMatch(html)?.group(1) ??
-          '',
+      RegExp(r'"episode_cnt"\s*:\s*"?(\d+)"?').firstMatch(html)?.group(1) ?? '',
     );
 
     final accessibleMatch = RegExp(r'"accessible_episode_cnt"\s*:\s*"?(\d+)"?')
@@ -1170,8 +1168,9 @@ class CatalogClient
         id: id,
         title: field('series_name'),
         cover: field('series_cover'),
-        episodeCount:
-            declared != null && declared > vids.length ? declared : vids.length,
+        episodeCount: declared != null && declared > vids.length
+            ? declared
+            : vids.length,
       ),
       [
         for (var i = 0; i < vids.length; i++)

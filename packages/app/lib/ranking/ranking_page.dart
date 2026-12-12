@@ -201,8 +201,8 @@ class _Heading extends StatelessWidget {
     final boardText = board == null
         ? ''
         : board.endsWith('榜')
-            ? board
-            : '$board榜';
+        ? board
+        : '$board榜';
     final joined = [
       if (track != null && track.isNotEmpty) track,
       if (boardText.isNotEmpty) boardText,
@@ -210,8 +210,8 @@ class _Heading extends StatelessWidget {
     final name = joined.isEmpty
         ? '榜单'
         : boardText.isEmpty
-            ? '$joined榜'
-            : joined;
+        ? '$joined榜'
+        : joined;
     final updated = controller.updatedAt;
     final stamped = updated == null
         ? null

@@ -37,23 +37,25 @@ void main() {
     expect(runtime.jobs.single.cancels, 1);
   });
 
-  test('adopted lease survives prefetch retirement until playback releases it',
-      () async {
-    final runtime = _CountingRuntime();
-    final jobs = ReusablePlaybackJobs(runtime);
-    final lease = jobs.prepare('v1', background: true);
-    await lease.source;
-    await Future<void>.delayed(Duration.zero);
+  test(
+    'adopted lease survives prefetch retirement until playback releases it',
+    () async {
+      final runtime = _CountingRuntime();
+      final jobs = ReusablePlaybackJobs(runtime);
+      final lease = jobs.prepare('v1', background: true);
+      await lease.source;
+      await Future<void>.delayed(Duration.zero);
 
-    final adopted = jobs.take('v1', 'best')!;
-    // The prefetch entry leaves the window after the player took ownership.
-    lease.cancel();
-    lease.release();
-    expect(runtime.jobs.single.releases, 0);
+      final adopted = jobs.take('v1', 'best')!;
+      // The prefetch entry leaves the window after the player took ownership.
+      lease.cancel();
+      lease.release();
+      expect(runtime.jobs.single.releases, 0);
 
-    adopted.release();
-    expect(runtime.jobs.single.releases, 1);
-  });
+      adopted.release();
+      expect(runtime.jobs.single.releases, 1);
+    },
+  );
 }
 
 class _CountingRuntime implements AppRuntime {
@@ -76,8 +78,7 @@ class _CountingRuntime implements AppRuntime {
   }
 
   @override
-  Future<void> evict(String vid, {String quality = 'best'}) =>
-      Future.value();
+  Future<void> evict(String vid, {String quality = 'best'}) => Future.value();
 
   @override
   Future<int> cacheBytes() => Future.value(0);

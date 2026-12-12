@@ -124,7 +124,6 @@ class _LibraryPageState extends LibraryPageStateBase {
   /// response and a pending debounce only ever know the record they belong to.
   ScrollController scrollOf(_ThemeFeed feed) => scrollAt(feed);
 
-
   PageController levelAt(int pane, String slot) =>
       levelScroll[pane]!.putIfAbsent(
         slot,
@@ -586,11 +585,10 @@ class _LibraryPageState extends LibraryPageStateBase {
     final revealEnd = viewport.getOffsetToReveal(chip, 1.0).offset;
     // 两端对齐 offset 的中点就是「chip 中心落在视口中心」的那一格：窄 chip 时
     // revealEnd 比 revealStart 小一个 (视口宽 - chip 宽)，中点恰好抵掉一半。
-    final target =
-        ((revealStart + revealEnd) / 2).clamp(
-          position.minScrollExtent,
-          position.maxScrollExtent,
-        );
+    final target = ((revealStart + revealEnd) / 2).clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    );
     if (onlyIfHidden &&
         revealStart >= position.pixels - 0.5 &&
         revealEnd <= position.pixels + 0.5) {
@@ -620,16 +618,17 @@ class _LibraryPageState extends LibraryPageStateBase {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _syncRailArrows(pane);
     });
-    final canSlide = rail.hasClients &&
+    final canSlide =
+        rail.hasClients &&
         rail.position.maxScrollExtent > rail.position.minScrollExtent;
     final hovering = railHover[pane] ?? false;
-    final (canLeft, canRight) =
-        railArrowEdges[pane] ?? (false, canSlide);
+    final (canLeft, canRight) = railArrowEdges[pane] ?? (false, canSlide);
     return MouseRegion(
       onEnter: (_) => _setRailHover(pane, true),
       onExit: (_) => _setRailHover(pane, false),
       child: NotificationListener<ScrollNotification>(
-        onNotification: (notification) => _refreshRailArrows(pane, notification),
+        onNotification: (notification) =>
+            _refreshRailArrows(pane, notification),
         child: Stack(
           children: [
             // 行尾渐隐盖在内容之上：右侧还有内容时，行尾一小段淡出；滑到尽头后
@@ -704,7 +703,11 @@ class _LibraryPageState extends LibraryPageStateBase {
         child: SizedBox(
           width: 28,
           height: 28,
-          child: Icon(icon, size: 20, color: Theme.of(context).colorScheme.onSurfaceVariant),
+          child: Icon(
+            icon,
+            size: 20,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
         ),
       ),
     ),
@@ -743,8 +746,9 @@ class _LibraryPageState extends LibraryPageStateBase {
     if (controller == null || !controller.hasClients) return;
     final position = controller.position;
     if (position.maxScrollExtent <= position.minScrollExtent) return;
-    final target = (position.pixels + (forward ? 1 : -1) * position.viewportDimension * .8)
-        .clamp(position.minScrollExtent, position.maxScrollExtent);
+    final target =
+        (position.pixels + (forward ? 1 : -1) * position.viewportDimension * .8)
+            .clamp(position.minScrollExtent, position.maxScrollExtent);
     if (MediaQuery.disableAnimationsOf(context)) {
       controller.jumpTo(target);
     } else {
@@ -3519,215 +3523,220 @@ class _LibraryPageState extends LibraryPageStateBase {
     return ScrollEdgeShortcuts(
       controller: scrollOf(f),
       child: RefreshIndicator(
-      onRefresh: () => _reload(f, refreshThemes: false, force: true),
-      key: ValueKey(
-        'catalog-results-${paneName(pane)}-$slot-${level2Slug(level2)}',
-      ),
-      child: CustomScrollView(
-        controller: scrollOf(f),
-        // Qualified by both levels: a second-level page that has not been
-        // visited yet must not inherit where the page next to it was scrolled
-        // to, since the scrollable it replaces is filed under the same pane.
-        key: PageStorageKey(
-          'catalog-feed-${paneName(pane)}-$slot-${level2Slug(level2)}',
+        onRefresh: () => _reload(f, refreshThemes: false, force: true),
+        key: ValueKey(
+          'catalog-results-${paneName(pane)}-$slot-${level2Slug(level2)}',
         ),
-        slivers: [
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(padding, 12, padding, 10),
-              child: _sectionTitleAt(pane, slot, level2),
-            ),
+        child: CustomScrollView(
+          controller: scrollOf(f),
+          // Qualified by both levels: a second-level page that has not been
+          // visited yet must not inherit where the page next to it was scrolled
+          // to, since the scrollable it replaces is filed under the same pane.
+          key: PageStorageKey(
+            'catalog-feed-${paneName(pane)}-$slot-${level2Slug(level2)}',
           ),
-          // P0「进入即接近内容」：发现页首屏的一条续播横带。只在发现页、无搜索词时
-          // 出现；数据为空时组件自身返回 SizedBox.shrink，不占首屏高度。
-          if (pane == 0 && queryOf(pane).isEmpty)
+          slivers: [
             SliverToBoxAdapter(
               child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: padding),
-                child: ContinueWatchingBand(
-                  runtime: widget.runtime,
-                  library: _watchLibrary,
-                  onContinue: _resumeFromBand,
-                ),
+                padding: EdgeInsets.fromLTRB(padding, 12, padding, 10),
+                child: _sectionTitleAt(pane, slot, level2),
               ),
             ),
-          // §4 的第二入口：榜单升成目的地之后入口深了一层，触控族用这张卡补回来。它借的
-          // 只是内容——`rankBoard` 不吃 genre/theme，所以点它只换目的地，不写这两页的层。
-          // 没有行可排（这运行时没有榜）的时候它自己不占位；搜索吃了两层，它也跟着不在。
-          if (pane == 0 && !desktopHost && queryOf(pane).isEmpty)
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: padding),
-                child: RankEntryCard(
-                  title: _rankEntryTitle,
-                  entries: _ranking?.entries ?? const [],
-                  onOpen: _openRanking,
-                ),
-              ),
-            ),
-          if (f.refreshing || f.cachedAt != null || f.refreshError != null)
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: padding,
-                  vertical: 12,
-                ),
-                child: Row(
-                  children: [
-                    if (f.refreshing)
-                      const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        f.refreshError ??
-                            (f.cachedAt != null
-                                ? (f.refreshing ? '已显示本地缓存，正在刷新…' : '已显示本地缓存')
-                                : '正在更新内容…'),
-                      ),
-                    ),
-                    if (!f.refreshing)
-                      TextButton(
-                        onPressed: () => _reload(
-                          f,
-                          refreshThemes: false,
-                          preserveContent: true,
-                          force: true,
-                        ),
-                        child: Text(f.refreshError == null ? '刷新' : '重试刷新'),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          if (f.loading)
-            SliverPadding(
-              padding: EdgeInsets.symmetric(horizontal: padding),
-              sliver: SliverGrid(
-                gridDelegate: catalogGridDelegateFor(
-                  viewportWidth: viewportWidth,
-                  compact: compact,
-                  desktopHost: desktopHost,
-                ),
-                delegate: SliverChildBuilderDelegate(
-                  (_, _) => Container(
-                    decoration: BoxDecoration(
-                      color: Theme.of(context)
-                          .colorScheme
-                          .surfaceContainerHighest,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
+            // P0「进入即接近内容」：发现页首屏的一条续播横带。只在发现页、无搜索词时
+            // 出现；数据为空时组件自身返回 SizedBox.shrink，不占首屏高度。
+            if (pane == 0 && queryOf(pane).isEmpty)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: padding),
+                  child: ContinueWatchingBand(
+                    runtime: widget.runtime,
+                    library: _watchLibrary,
+                    onContinue: _resumeFromBand,
                   ),
-                  childCount: 10,
                 ),
               ),
-            ),
-          if (!f.loading && f.items.isNotEmpty)
-            SliverPadding(
-              padding: EdgeInsets.symmetric(horizontal: padding),
-              sliver: SliverGrid(
-                gridDelegate: catalogGridDelegateFor(
-                  viewportWidth: viewportWidth,
-                  compact: compact,
-                  desktopHost: desktopHost,
+            // §4 的第二入口：榜单升成目的地之后入口深了一层，触控族用这张卡补回来。它借的
+            // 只是内容——`rankBoard` 不吃 genre/theme，所以点它只换目的地，不写这两页的层。
+            // 没有行可排（这运行时没有榜）的时候它自己不占位；搜索吃了两层，它也跟着不在。
+            if (pane == 0 && !desktopHost && queryOf(pane).isEmpty)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: padding),
+                  child: RankEntryCard(
+                    title: _rankEntryTitle,
+                    entries: _ranking?.entries ?? const [],
+                    onOpen: _openRanking,
+                  ),
                 ),
-                delegate: SliverChildBuilderDelegate((context, index) {
-                  final drama = f.items[index];
-                  // 鼠标族的第二眼：指针停住 1.5s 才出预览卡，出去 300ms 收，
-                  // 移进预览卡就收回那句话。触控族不套这层——点卡本来就是进详情。
-                  return HoverPeek(
-                    enabled: desktopHost && pane == destination,
-                    onShow: (anchor, sourceContext) =>
-                        _showPeek(drama, anchor, sourceContext),
-                    onLeave: _schedulePeekClose,
-                    dismissWhenCovered: () =>
-                        suggestionsPane == null && !_sortMenuOpen,
-                    child: DramaCard(
-                      drama: drama,
-                      onTap: () => pushAppPage<void>(
-                        context,
-                        AppScreen.detail,
-                        (_) =>
-                            DetailPage(runtime: widget.runtime, initial: drama),
+              ),
+            if (f.refreshing || f.cachedAt != null || f.refreshError != null)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: padding,
+                    vertical: 12,
+                  ),
+                  child: Row(
+                    children: [
+                      if (f.refreshing)
+                        const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          f.refreshError ??
+                              (f.cachedAt != null
+                                  ? (f.refreshing ? '已显示本地缓存，正在刷新…' : '已显示本地缓存')
+                                  : '正在更新内容…'),
+                        ),
+                      ),
+                      if (!f.refreshing)
+                        TextButton(
+                          onPressed: () => _reload(
+                            f,
+                            refreshThemes: false,
+                            preserveContent: true,
+                            force: true,
+                          ),
+                          child: Text(f.refreshError == null ? '刷新' : '重试刷新'),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            if (f.loading)
+              SliverPadding(
+                padding: EdgeInsets.symmetric(horizontal: padding),
+                sliver: SliverGrid(
+                  gridDelegate: catalogGridDelegateFor(
+                    viewportWidth: viewportWidth,
+                    compact: compact,
+                    desktopHost: desktopHost,
+                  ),
+                  delegate: SliverChildBuilderDelegate(
+                    (_, _) => Container(
+                      decoration: BoxDecoration(
+                        color: Theme.of(context)
+                            .colorScheme
+                            .surfaceContainerHighest,
+                        borderRadius: BorderRadius.circular(12),
                       ),
                     ),
-                  );
-                }, childCount: f.items.length),
-              ),
-            ),
-          if (!f.loading && f.items.isEmpty && f.error == null)
-            const SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsets.all(40),
-                child: Column(
-                  children: [
-                    Icon(Icons.search_off_rounded, size: 42),
-                    SizedBox(height: 14),
-                    Text('暂时没有找到内容'),
-                    SizedBox(height: 8),
-                    Text('试试其他剧名、题材，或稍后刷新。'),
-                  ],
+                    childCount: 10,
+                  ),
                 ),
               ),
-            ),
-          if (f.error != null)
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  children: [
-                    const Icon(Icons.cloud_off_outlined, size: 32),
-                    const SizedBox(height: 12),
-                    Text('${f.error}', textAlign: TextAlign.center),
-                    const SizedBox(height: 10),
-                    OutlinedButton(
-                      onPressed: f.items.isEmpty
-                          ? () => _reload(f, refreshThemes: false, force: true)
-                          : () => _more(feed: f),
-                      child: const Text('重试'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          if (!f.loading && f.cursor != null && f.error == null)
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Center(
-                  child: f.loadingMore
-                      ? const Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            ),
-                            SizedBox(width: 12),
-                            Text('正在加载更多…'),
-                          ],
-                        )
-                      : TextButton(
-                          onPressed: () => _more(feed: f),
-                          child: const Text('加载更多'),
+            if (!f.loading && f.items.isNotEmpty)
+              SliverPadding(
+                padding: EdgeInsets.symmetric(horizontal: padding),
+                sliver: SliverGrid(
+                  gridDelegate: catalogGridDelegateFor(
+                    viewportWidth: viewportWidth,
+                    compact: compact,
+                    desktopHost: desktopHost,
+                  ),
+                  delegate: SliverChildBuilderDelegate((context, index) {
+                    final drama = f.items[index];
+                    // 鼠标族的第二眼：指针停住 1.5s 才出预览卡，出去 300ms 收，
+                    // 移进预览卡就收回那句话。触控族不套这层——点卡本来就是进详情。
+                    return HoverPeek(
+                      enabled: desktopHost && pane == destination,
+                      onShow: (anchor, sourceContext) =>
+                          _showPeek(drama, anchor, sourceContext),
+                      onLeave: _schedulePeekClose,
+                      dismissWhenCovered: () =>
+                          suggestionsPane == null && !_sortMenuOpen,
+                      child: DramaCard(
+                        drama: drama,
+                        onTap: () => pushAppPage<void>(
+                          context,
+                          AppScreen.detail,
+                          (_) => DetailPage(
+                            runtime: widget.runtime,
+                            initial: drama,
+                          ),
                         ),
+                      ),
+                    );
+                  }, childCount: f.items.length),
                 ),
               ),
-            ),
-          if (!f.loading && f.cursor == null && f.items.isNotEmpty)
-            const SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsets.all(24),
-                child: Center(child: Text('已加载全部内容')),
+            if (!f.loading && f.items.isEmpty && f.error == null)
+              const SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.all(40),
+                  child: Column(
+                    children: [
+                      Icon(Icons.search_off_rounded, size: 42),
+                      SizedBox(height: 14),
+                      Text('暂时没有找到内容'),
+                      SizedBox(height: 8),
+                      Text('试试其他剧名、题材，或稍后刷新。'),
+                    ],
+                  ),
+                ),
               ),
-            ),
-          const SliverToBoxAdapter(child: SizedBox(height: 24)),
-        ],
-      ),
+            if (f.error != null)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    children: [
+                      const Icon(Icons.cloud_off_outlined, size: 32),
+                      const SizedBox(height: 12),
+                      Text('${f.error}', textAlign: TextAlign.center),
+                      const SizedBox(height: 10),
+                      OutlinedButton(
+                        onPressed: f.items.isEmpty
+                            ? () =>
+                                  _reload(f, refreshThemes: false, force: true)
+                            : () => _more(feed: f),
+                        child: const Text('重试'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            if (!f.loading && f.cursor != null && f.error == null)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Center(
+                    child: f.loadingMore
+                        ? const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              ),
+                              SizedBox(width: 12),
+                              Text('正在加载更多…'),
+                            ],
+                          )
+                        : TextButton(
+                            onPressed: () => _more(feed: f),
+                            child: const Text('加载更多'),
+                          ),
+                  ),
+                ),
+              ),
+            if (!f.loading && f.cursor == null && f.items.isNotEmpty)
+              const SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Center(child: Text('已加载全部内容')),
+                ),
+              ),
+            const SliverToBoxAdapter(child: SizedBox(height: 24)),
+          ],
+        ),
       ),
     );
   }
@@ -4293,7 +4302,8 @@ class _PaneFilterBinding implements DiscoverFilterBinding {
   @override
   void selectGenre(String genre) => state._selectFilter('genre', genre, pane);
   @override
-  void selectTheme(String themeId) => state._selectFilter('theme', themeId, pane);
+  void selectTheme(String themeId) =>
+      state._selectFilter('theme', themeId, pane);
   @override
   void pickDim(String dimKey, String? itemId) =>
       state._pickDim(dimKey, itemId, pane);

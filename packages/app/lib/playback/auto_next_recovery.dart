@@ -13,10 +13,11 @@ import 'playback_failure.dart';
 class AutoNextRecovery {
   AutoNextRecovery({
     this.delay = const Duration(milliseconds: 800),
-    RecoveryTimer Function(Duration delay, void Function() onFire)? timerFactory,
+    RecoveryTimer Function(Duration delay, void Function() onFire)?
+    timerFactory,
     bool Function(Object error)? transient,
   }) : _timerFactory = timerFactory ?? _TimerHandle.new,
-        _transient = transient ?? isTransientAutoNextFailure;
+       _transient = transient ?? isTransientAutoNextFailure;
 
   /// 让原生 video_player / platform view 完成拆除再重播。
   final Duration delay;

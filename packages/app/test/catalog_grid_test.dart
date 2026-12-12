@@ -21,7 +21,11 @@ SliverGridDelegateWithFixedCrossAxisCount delegateAt({
 void main() {
   group('catalogGridDelegateFor / portrait', () {
     test('390 宽手机固定 2 列（核心回归点）', () {
-      final delegate = delegateAt(width: 390, compact: true, desktopHost: false);
+      final delegate = delegateAt(
+        width: 390,
+        compact: true,
+        desktopHost: false,
+      );
       // 基线 maxCrossAxisExtent=210 在 390 宽只出 1 列，这里必须稳定出 2 列。
       expect(delegate.crossAxisCount, 2);
       expect(delegate.childAspectRatio, inInclusiveRange(0.60, 0.64));
@@ -71,7 +75,8 @@ void main() {
       );
       expect(delegate, isA<SliverGridDelegateWithMaxCrossAxisExtent>());
       expect(
-        (delegate as SliverGridDelegateWithMaxCrossAxisExtent).maxCrossAxisExtent,
+        (delegate as SliverGridDelegateWithMaxCrossAxisExtent)
+            .maxCrossAxisExtent,
         210,
       );
     });

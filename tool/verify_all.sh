@@ -11,6 +11,10 @@ mkdir -p build/verification
 "$SDK_BIN/flutter" pub get > build/verification/pub.log 2>&1
 "$SDK_BIN/dart" format --output=none --set-exit-if-changed packages tool
 "$SDK_BIN/dart" analyze --fatal-infos | tee build/verification/analyze.log
+# Layer direction, undeclared sibling imports and the portable core entry. The
+# analyzer cannot see these: an import the workspace package config satisfies
+# compiles even when no pubspec declares it.
+python3 tool/ci/check_workspace_deps.py | tee build/verification/workspace-deps.log
 (cd packages/core && "$SDK_BIN/dart" test --reporter expanded) | tee build/verification/core-tests.log
 (cd packages/api && "$SDK_BIN/dart" test --reporter expanded) | tee build/verification/api-tests.log
 (cd packages/update && "$SDK_BIN/dart" test --reporter expanded) | tee build/verification/update-tests.log

@@ -185,9 +185,9 @@ class _MyPageState extends State<MyPage> {
       start = plan.start;
       offset = plan.offset;
       if (plan.noticeCount != null && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('已更新到 ${plan.noticeCount} 集')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('已更新到 ${plan.noticeCount} 集')));
       }
     }
     if (!mounted) return;

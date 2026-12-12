@@ -503,18 +503,16 @@ void main() {
     await follow.moveBy(const Offset(0, -60));
     await tester.pump();
     final pager = tester
-        .widget<PageView>(find.byKey(const ValueKey('player-episode-page-view')))
+        .widget<PageView>(
+          find.byKey(const ValueKey('player-episode-page-view')),
+        )
         .controller!;
     expect(
       pager.page ?? 0,
       greaterThan(0.02),
       reason: '手指未松手时页面就应跟着上移，而不是等到阈值才整页跳',
     );
-    expect(
-      find.text('第 2 集'),
-      findsOneWidget,
-      reason: '拖动途中相邻集页面应真实滑入',
-    );
+    expect(find.text('第 2 集'), findsOneWidget, reason: '拖动途中相邻集页面应真实滑入');
     await follow.moveBy(const Offset(0, -200));
     await tester.pump(const Duration(milliseconds: 16));
     await follow.up();

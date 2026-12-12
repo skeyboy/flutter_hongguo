@@ -37,7 +37,7 @@ void main() {
 
   testWidgets('the theme row is the whole vocabulary, sliding sideways', (
     tester,
-    ) async {
+  ) async {
     await mount(tester, DesktopCatalog());
     // 全部 12 枚都是行的孩子，没有第九枚之后塞进菜单的尾巴。
     expect(find.byKey(const ValueKey('theme-rail-cate_15')), findsOneWidget);

@@ -1500,7 +1500,8 @@ Map<String, dynamic> _modelOfSingle(Map<String, dynamic> data, String vid) {
   final model = _decodeVideoModel(data['video_model']);
   if (model.isNotEmpty) return model;
   if (_hasInlineList(data) ||
-      (data['fallback_api'] is String && (data['fallback_api'] as String).isNotEmpty)) {
+      (data['fallback_api'] is String &&
+          (data['fallback_api'] as String).isNotEmpty)) {
     return data;
   }
   for (final key in ['1004', vid]) {

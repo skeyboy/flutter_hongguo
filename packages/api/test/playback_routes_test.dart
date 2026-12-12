@@ -56,7 +56,9 @@ void main() {
       PlaybackRouteId.webPublic,
       PlaybackRouteId.webAnonymous,
     ]);
-    final alt = webFirst.singleWhere((r) => r.id == PlaybackRouteId.appMultiV1Hl);
+    final alt = webFirst.singleWhere(
+      (r) => r.id == PlaybackRouteId.appMultiV1Hl,
+    );
     expect(alt.host, 'api5-normal-hl.fqnovel.com');
     expect(webFirst.every((r) => r.toString() == r.id.label), isTrue);
   });

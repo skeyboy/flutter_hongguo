@@ -1,5 +1,4 @@
 import 'dart:convert' as convert;
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'mp4.dart';
@@ -744,24 +743,24 @@ class Mp4Merger {
   /// so bytes left past an interrupted write cannot survive into the product.
   static void append(
     MergePlan plan,
-    RandomAccessFile file, {
+    MergeAppendTarget file, {
     MergeProgress? onProgress,
     int resumed = 0,
   }) {
     final cut = plan.appendAt;
     if (cut == null) throw ArgumentError('这不是追加计划');
     final done = plan.boundary(resumed);
-    file.truncateSync(cut + done);
-    file.setPositionSync(cut + done);
-    _copyAll(plan, _FileAppend(file), onProgress, resumed: done);
+    file.truncate(cut + done);
+    file.seek(cut + done);
+    _copyAll(plan, file, onProgress, resumed: done);
     final dataEnd = cut + plan.copyBytes;
     final size = Uint8List(4);
     _putU32(size, 0, plan.mdatSize!);
-    file.setPositionSync(plan.mdatStart!);
-    file.writeFromSync(size, 0, 4);
-    file.setPositionSync(dataEnd);
-    file.writeFromSync(plan.metadata, 0, plan.metadata.length);
-    file.flushSync();
+    file.seek(plan.mdatStart!);
+    file.write(size);
+    file.seek(dataEnd);
+    file.write(plan.metadata);
+    file.flush();
   }
 
   static void _copyAll(
@@ -843,18 +842,16 @@ class MemoryMergeSink implements MergeSink {
   Uint8List takeBytes() => _out.take();
 }
 
-class FileMergeSink implements MergeSink {
-  final RandomAccessFile file;
-  FileMergeSink(this.file);
-  @override
-  void write(Uint8List bytes) => file.writeFromSync(bytes, 0, bytes.length);
-}
-
-class _FileAppend implements MergeSink {
-  final RandomAccessFile file;
-  _FileAppend(this.file);
-  @override
-  void write(Uint8List bytes) => file.writeFromSync(bytes, 0, bytes.length);
+/// A sink an in-place append can also cut and seek.
+///
+/// The append lane rewrites one `mdat` size field and the trailing metadata
+/// around the copied samples, so it needs four operations beyond [MergeSink].
+/// Keeping them an interface is what lets this planner build without dart:io;
+/// the file-backed form lives in `mp4_merger_io.dart`.
+abstract interface class MergeAppendTarget implements MergeSink {
+  void truncate(int length);
+  void seek(int position);
+  void flush();
 }
 
 class _Time {

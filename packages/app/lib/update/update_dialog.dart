@@ -72,10 +72,11 @@ class _UpdateDialogState extends State<UpdateDialog> {
       return KeyEventResult.ignored;
     }
     final key = event.logicalKey;
-    final down = key == LogicalKeyboardKey.arrowDown ||
+    final down =
+        key == LogicalKeyboardKey.arrowDown ||
         key == LogicalKeyboardKey.pageDown;
-    final up = key == LogicalKeyboardKey.arrowUp ||
-        key == LogicalKeyboardKey.pageUp;
+    final up =
+        key == LogicalKeyboardKey.arrowUp || key == LogicalKeyboardKey.pageUp;
     if (!down && !up) return KeyEventResult.ignored;
     if (!_notes.hasClients) return KeyEventResult.ignored;
 
@@ -87,8 +88,8 @@ class _UpdateDialogState extends State<UpdateDialog> {
     }
     // A large body needs a step that makes progress visible without skipping a
     // heading; page keys move a whole viewport.
-    final step = (key == LogicalKeyboardKey.pageDown ||
-            key == LogicalKeyboardKey.pageUp)
+    final step =
+        (key == LogicalKeyboardKey.pageDown || key == LogicalKeyboardKey.pageUp)
         ? 240.0
         : 96.0;
     final target = (position.pixels + (down ? step : -step)).clamp(
@@ -373,7 +374,10 @@ class _UpdateDialogState extends State<UpdateDialog> {
                     if (error != null) {
                       return Text(
                         error,
-                        style: TextStyle(fontSize: 18, color: Colors.red.shade700),
+                        style: TextStyle(
+                          fontSize: 18,
+                          color: Colors.red.shade700,
+                        ),
                       );
                     }
                     if (progress != null) {
@@ -452,7 +456,9 @@ class _UpdateDialogState extends State<UpdateDialog> {
                                     if (plan == null || !context.mounted) {
                                       return;
                                     }
-                                    if (!plan.owesInstall) Navigator.pop(context);
+                                    if (!plan.owesInstall) {
+                                      Navigator.pop(context);
+                                    }
                                   },
                           ),
                         ),

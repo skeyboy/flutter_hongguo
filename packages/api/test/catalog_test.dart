@@ -374,10 +374,7 @@ void main() {
         adapter.requests.where((r) => r.path.contains('hongguoduanju.com')),
         isEmpty,
       );
-      expect(
-        identical(await catalog.detail(id), detail),
-        isTrue,
-      );
+      expect(identical(await catalog.detail(id), detail), isTrue);
       expect(
         adapter.requests.where((r) => r.path.contains('multi_video_detail')),
         hasLength(1),

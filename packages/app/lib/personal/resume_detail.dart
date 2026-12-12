@@ -60,8 +60,7 @@ Future<ResumePlan> resolveResumeDetail(
     offset = Duration.zero;
   }
   final known = record.drama.episodeCount;
-  final notice =
-      live && known > 0 && detail.episodes.length > known
+  final notice = live && known > 0 && detail.episodes.length > known
       ? detail.episodes.length
       : null;
   return ResumePlan(

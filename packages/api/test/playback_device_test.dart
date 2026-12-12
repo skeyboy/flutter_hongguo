@@ -177,14 +177,13 @@ void main() {
   Map<String, Object> registerResponse({
     Object? egdi,
     Map<String, Object>? data,
-  }) =>
-      {
-        'code': 0,
-        'device_id_str': '7661622467441478681',
-        'install_id_str': '3912088544850522',
-        'klink_egdi': ?egdi,
-        'data': ?data,
-      };
+  }) => {
+    'code': 0,
+    'device_id_str': '7661622467441478681',
+    'install_id_str': '3912088544850522',
+    'klink_egdi': ?egdi,
+    'data': ?data,
+  };
 
   test('a top-level klink_egdi is trimmed and kept', () {
     final device = PlaybackDeviceRegistry.parseDevice(
@@ -203,7 +202,12 @@ void main() {
     expect(device.egdi, 'xyz');
   });
   test('a non-string or empty klink_egdi is an empty tag, not a failure', () {
-    for (final value in <Object>[123, '', <String>[], {'bad': 'shape'}]) {
+    for (final value in <Object>[
+      123,
+      '',
+      <String>[],
+      {'bad': 'shape'},
+    ]) {
       final device = PlaybackDeviceRegistry.parseDevice(
         jsonEncode(registerResponse(egdi: value)),
         'uuid-1',

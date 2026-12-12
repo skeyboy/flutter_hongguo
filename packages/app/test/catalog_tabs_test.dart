@@ -1056,28 +1056,29 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('desktop 推荐 overlays the content area and the rail stays reachable', (
-    tester,
-  ) async {
-    await mount(tester, FakeRuntime(), const Size(1280, 900));
-    expect(find.byKey(const ValueKey('immersive-feed-page')), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('catalog-tab-0')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    // feed 是内容区的覆盖层，不是全屏路由：侧栏仍可命中。
-    expect(find.byKey(const ValueKey('immersive-feed-page')), findsOneWidget);
-    expect(find.byKey(const ValueKey('catalog-tab-0')), findsOneWidget);
-    expect(find.byKey(const ValueKey('catalog-tab-1')), findsOneWidget);
-    expect(shell(tester).feedOpen as bool, isTrue);
-    // 点「剧场」直接切走：关层 + 回 pane 0，feed 不再挂着。
-    await tester.tap(find.byKey(const ValueKey('catalog-tab-1')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('immersive-feed-page')), findsNothing);
-    expect(shell(tester).feedOpen as bool, isFalse);
-    expectPage(tester, 0);
-    expect(shellPage(tester), closeTo(0, 0.001));
-    expect(tester.takeException(), isNull);
-  });
+  testWidgets(
+    'desktop 推荐 overlays the content area and the rail stays reachable',
+    (tester) async {
+      await mount(tester, FakeRuntime(), const Size(1280, 900));
+      expect(find.byKey(const ValueKey('immersive-feed-page')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('catalog-tab-0')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      // feed 是内容区的覆盖层，不是全屏路由：侧栏仍可命中。
+      expect(find.byKey(const ValueKey('immersive-feed-page')), findsOneWidget);
+      expect(find.byKey(const ValueKey('catalog-tab-0')), findsOneWidget);
+      expect(find.byKey(const ValueKey('catalog-tab-1')), findsOneWidget);
+      expect(shell(tester).feedOpen as bool, isTrue);
+      // 点「剧场」直接切走：关层 + 回 pane 0，feed 不再挂着。
+      await tester.tap(find.byKey(const ValueKey('catalog-tab-1')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('immersive-feed-page')), findsNothing);
+      expect(shell(tester).feedOpen as bool, isFalse);
+      expectPage(tester, 0);
+      expect(shellPage(tester), closeTo(0, 0.001));
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('desktop Esc closes the feed overlay one layer', (tester) async {
     await mount(tester, FakeRuntime(), const Size(1280, 900));

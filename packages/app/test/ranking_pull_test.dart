@@ -82,7 +82,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('rank-heading')), findsOneWidget);
-    final allText = tester.widgetList<Text>(find.byType(Text)).map((w) => w.data ?? '').where((t) => t.contains('榜')).toList();
+    final allText = tester
+        .widgetList<Text>(find.byType(Text))
+        .map((w) => w.data ?? '')
+        .where((t) => t.contains('榜'))
+        .toList();
     expect(allText.join(' '), contains('热播榜'));
     expect(allText.join(' '), isNot(contains('榜榜')));
     debugDefaultTargetPlatformOverride = null;

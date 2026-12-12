@@ -31,7 +31,8 @@ class LibraryCache {
   final _videoOwners = <String, String>{};
   final _feedDramas = <String, Drama>{};
   Future<void>? _loading;
-  Future<void> _writes = Future.value();
+  Future<void>? _flush;
+  bool _dirty = false;
   LibraryCache({this.backend, DateTime Function()? now})
     : now = now ?? DateTime.now;
 
@@ -272,14 +273,33 @@ class LibraryCache {
   }
 
   Future<void> _persist() {
-    final operation = _writes.then((_) async {
-      await backend?.write({
-        'version': 1,
-        'feeds': _feeds,
-        'details': _details,
-      });
-    });
-    _writes = operation.catchError((Object _) {});
-    return operation;
+    _dirty = true;
+    return _flush ??= _flushLoop();
+  }
+
+  /// Writes the snapshot, but not once per mutation: a change that lands while a
+  /// write is in flight joins the next pass instead of queueing a full snapshot
+  /// of its own. The payload is serialised when the write starts, so the
+  /// trailing pass carries every change made before it began, and a caller
+  /// awaiting this future is never told its change is on disk before it is.
+  Future<void> _flushLoop() async {
+    try {
+      while (_dirty) {
+        _dirty = false;
+        try {
+          await backend?.write({
+            'version': 1,
+            'feeds': _feeds,
+            'details': _details,
+          });
+        } catch (_) {
+          // Keep the snapshot pending so the next mutation retries it.
+          _dirty = true;
+          rethrow;
+        }
+      }
+    } finally {
+      _flush = null;
+    }
   }
 }

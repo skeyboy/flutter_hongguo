@@ -5,18 +5,14 @@ import 'package:hongguo_app/platform/runtime.dart';
 
 import 'tv_catalog_test.dart' as catalog;
 
-Widget _tvApp(
-  AppRuntime runtime, {
-  double textScale = 1.0,
-}) => MaterialApp(
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(
-          textScaler: TextScaler.linear(textScale),
-        ),
-        child: child!,
-      ),
-      home: TvLibraryPage(runtime: runtime),
-    );
+Widget _tvApp(AppRuntime runtime, {double textScale = 1.0}) => MaterialApp(
+  builder: (context, child) => MediaQuery(
+    data: MediaQuery.of(context)
+        .copyWith(textScaler: TextScaler.linear(textScale)),
+    child: child!,
+  ),
+  home: TvLibraryPage(runtime: runtime),
+);
 
 void main() {
   // Android TV 的 10-foot UI 常把系统字号放大到 1.3~1.5x；真机截图里
@@ -41,7 +37,9 @@ void main() {
       final hint = find.text('上下切换栏目\n向右进入 · 向左返回');
       expect(hint, findsOneWidget, reason: 'D-pad 提示必须存在');
       final hintBox = t.getRect(hint);
-      debugPrint('scale=$scale toggleBottom=${toggleBox.bottom} hintBottom=${hintBox.bottom}');
+      debugPrint(
+        'scale=$scale toggleBottom=${toggleBox.bottom} hintBottom=${hintBox.bottom}',
+      );
 
       expect(
         toggleBox.bottom,

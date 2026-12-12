@@ -203,14 +203,14 @@ void main() {
       throwsA(isA<MetadataDeadlineExceeded>()),
     );
     expect(adapter.requests, hasLength(1));
-    expect(adapter.requests.single.uri.path,
-        '/novel/player/multi_video_detail/v1');
+    expect(
+      adapter.requests.single.uri.path,
+      '/novel/player/multi_video_detail/v1',
+    );
   });
 
   test('挂起的详情传输在截止时间被取消', () async {
-    final adapter = ScriptedAdapter(
-      (_, _) => Completer<ResponseBody>().future,
-    );
+    final adapter = ScriptedAdapter((_, _) => Completer<ResponseBody>().future);
     final dio = Dio()..httpClientAdapter = adapter;
     addTearDown(dio.close);
     final client = CatalogClient(

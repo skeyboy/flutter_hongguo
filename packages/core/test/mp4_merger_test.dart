@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:hongguo_core/hongguo_core.dart';
+import 'package:hongguo_core/hongguo_native.dart';
 import 'package:test/test.dart';
 
 Uint8List bytes(String name) =>
@@ -226,7 +227,7 @@ void main() {
     ]);
     final grown = Mp4Merger.appendPlan(product, [first]);
     raf = file.openSync(mode: FileMode.append);
-    Mp4Merger.append(grown, raf);
+    Mp4Merger.append(grown, FileAppendTarget(raf));
     raf.closeSync();
 
     final after = file.readAsBytesSync();
@@ -309,7 +310,7 @@ void main() {
     final reference = File('${temp.path}/append-ref.mp4')
       ..writeAsBytesSync(uninterrupted);
     var raf = reference.openSync(mode: FileMode.append);
-    Mp4Merger.append(tail, raf);
+    Mp4Merger.append(tail, FileAppendTarget(raf));
     raf.closeSync();
 
     final interrupted = File('${temp.path}/append-part.mp4')
@@ -319,7 +320,7 @@ void main() {
     expect(
       () => Mp4Merger.append(
         tail,
-        raf,
+        FileAppendTarget(raf),
         onProgress: (d, _) {
           written = d;
           if (d >= tail.workBytes ~/ 3) throw const MergeReject('进程被杀');
@@ -330,7 +331,11 @@ void main() {
     // The resume re-cuts the product itself, so bytes a killed write left past
     // the trusted boundary cannot survive into it.
     raf.truncateSync(tail.appendAt! + written + 4096);
-    Mp4Merger.append(tail, raf, resumed: tail.boundary(written));
+    Mp4Merger.append(
+      tail,
+      FileAppendTarget(raf),
+      resumed: tail.boundary(written),
+    );
     raf.closeSync();
     expect(interrupted.readAsBytesSync(), reference.readAsBytesSync());
     expect(
@@ -581,7 +586,10 @@ void main() {
       ..writeAsBytesSync(bytes('clear.mp4'));
     final raf = file.openSync(mode: FileMode.append);
     addTearDown(raf.closeSync);
-    expect(() => Mp4Merger.append(fresh, raf), throwsArgumentError);
+    expect(
+      () => Mp4Merger.append(fresh, FileAppendTarget(raf)),
+      throwsArgumentError,
+    );
     final sink = MemoryMergeSink();
     Mp4Merger.write(fresh, sink);
     expect(

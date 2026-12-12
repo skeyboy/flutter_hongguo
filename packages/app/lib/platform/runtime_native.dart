@@ -201,8 +201,7 @@ class NativeRuntime
     Directory? cacheDirectory,
     Directory? artworkDirectory,
     this.portableMode = false,
-  }) : cacheDirectory =
-           cacheDirectory ?? Directory('${root.path}/media-cache'),
+  }) : cacheDirectory = cacheDirectory ?? Directory('${root.path}/media-cache'),
        artworkDirectory =
            artworkDirectory ?? Directory('${root.path}/artwork-cache') {
     personalLibrary = PersonalLibrary(

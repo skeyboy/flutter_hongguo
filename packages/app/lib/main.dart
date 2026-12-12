@@ -109,15 +109,15 @@ class HongguoApp extends ConsumerWidget {
               .watch(runtimeProvider)
               .when(
                 data: (runtime) => UpdatePromptHost(
-                    controller: sharedUpdateController(runtime),
-                    // The same startup/resume check for both homes. The host
-                    // never builds UI of its own and only opens a prompt when
-                    // its route is current, so it cannot cover the player or
-                    // steal focus from the TV navigation ring.
-                    child: tvBuild
-                        ? TvLibraryPage(runtime: runtime)
-                        : LibraryPage(runtime: runtime),
-                  ),
+                  controller: sharedUpdateController(runtime),
+                  // The same startup/resume check for both homes. The host
+                  // never builds UI of its own and only opens a prompt when
+                  // its route is current, so it cannot cover the player or
+                  // steal focus from the TV navigation ring.
+                  child: tvBuild
+                      ? TvLibraryPage(runtime: runtime)
+                      : LibraryPage(runtime: runtime),
+                ),
                 loading: () => const Scaffold(
                   body: Center(child: CircularProgressIndicator()),
                 ),

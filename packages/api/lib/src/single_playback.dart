@@ -90,8 +90,7 @@ VideoRequest singlePlaybackRequest(
     nowMillis: nowMillis,
   );
   final query = signed.url.substring(signed.url.indexOf('?') + 1);
-  final ticket =
-      RegExp('_rticket=([0-9]+)').firstMatch(query)!.group(1)!;
+  final ticket = RegExp('_rticket=([0-9]+)').firstMatch(query)!.group(1)!;
   final legacy = LegacyPlayerSign.headers(
     query: query,
     body: body,

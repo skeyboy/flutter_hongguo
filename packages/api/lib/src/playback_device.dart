@@ -337,12 +337,7 @@ class PlaybackDeviceRegistry {
       if (nested is Map) egdiValue = nested['klink_egdi'];
     }
     final egdi = egdiValue is String ? egdiValue.trim() : '';
-    return PlaybackDevice(
-      deviceId: deviceId,
-      iid: iid,
-      cdid: cdid,
-      egdi: egdi,
-    );
+    return PlaybackDevice(deviceId: deviceId, iid: iid, cdid: cdid, egdi: egdi);
   }
 }
 

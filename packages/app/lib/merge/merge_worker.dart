@@ -311,7 +311,12 @@ Future<MergeOutcome> executeMerge(
         resumed: resumed,
       );
     } else {
-      Mp4Merger.append(plan, target, onProgress: report, resumed: resumed);
+      Mp4Merger.append(
+        plan,
+        FileAppendTarget(target),
+        onProgress: report,
+        resumed: resumed,
+      );
     }
     await target.flush();
     await target.close();

@@ -238,13 +238,12 @@ class _PrefetchRuntime implements AppRuntime {
     String quality = 'best',
     void Function(PreparationProgress)? onProgress,
     bool background = false,
-  }) =>
-      jobs.prepare(
-        vid,
-        quality: quality,
-        onProgress: onProgress,
-        background: background,
-      );
+  }) => jobs.prepare(
+    vid,
+    quality: quality,
+    onProgress: onProgress,
+    background: background,
+  );
 
   @override
   Future<void> evict(String vid, {String quality = 'best'}) =>

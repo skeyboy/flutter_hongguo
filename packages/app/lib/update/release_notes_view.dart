@@ -72,7 +72,8 @@ class ReleaseNotesView extends StatelessWidget {
               color: scheme.onSurface,
             ),
             children: [
-              for (final child in children) ..._nodeSpans(child, scheme, fontSize),
+              for (final child in children)
+                ..._nodeSpans(child, scheme, fontSize),
             ],
           ),
           const TextSpan(text: '\n'),
@@ -89,7 +90,10 @@ class ReleaseNotesView extends StatelessWidget {
           spans.add(
             TextSpan(
               children: [
-                TextSpan(text: '  •  ', style: TextStyle(color: scheme.primary)),
+                TextSpan(
+                  text: '  •  ',
+                  style: TextStyle(color: scheme.primary),
+                ),
                 for (final child in item.children ?? const <md.Node>[])
                   ..._nodeSpans(child, scheme, fontSize),
                 const TextSpan(text: '\n'),
@@ -102,7 +106,10 @@ class ReleaseNotesView extends StatelessWidget {
       case 'li':
         // A list item reached outside a ul/ol still gets its bullet.
         return [
-          TextSpan(text: '  •  ', style: TextStyle(color: scheme.primary)),
+          TextSpan(
+            text: '  •  ',
+            style: TextStyle(color: scheme.primary),
+          ),
           for (final child in children) ..._nodeSpans(child, scheme, fontSize),
           const TextSpan(text: '\n'),
         ];
@@ -142,7 +149,8 @@ class ReleaseNotesView extends StatelessWidget {
           TextSpan(
             style: const TextStyle(fontWeight: FontWeight.w700),
             children: [
-              for (final child in children) ..._nodeSpans(child, scheme, fontSize),
+              for (final child in children)
+                ..._nodeSpans(child, scheme, fontSize),
             ],
           ),
         ];
@@ -153,7 +161,8 @@ class ReleaseNotesView extends StatelessWidget {
           TextSpan(
             style: const TextStyle(fontStyle: FontStyle.italic),
             children: [
-              for (final child in children) ..._nodeSpans(child, scheme, fontSize),
+              for (final child in children)
+                ..._nodeSpans(child, scheme, fontSize),
             ],
           ),
         ];

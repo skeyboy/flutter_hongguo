@@ -145,9 +145,8 @@ class _TvFocusableState extends State<TvFocusable> {
                 boxShadow: node.hasFocus
                     ? [
                         BoxShadow(
-                          color: Theme.of(
-                            context,
-                          ).colorScheme.primary.withValues(alpha: 0.40),
+                          color: Theme.of(context).colorScheme.primary
+                              .withValues(alpha: 0.40),
                           blurRadius: 16,
                           spreadRadius: 1,
                         ),

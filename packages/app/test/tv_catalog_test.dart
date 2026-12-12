@@ -59,22 +59,18 @@ Widget _tvApp(
   AppRuntime runtime, {
   List<NavigatorObserver> observers = const [],
 }) => MaterialApp(
-      navigatorObservers: observers,
-      builder: (context, child) => TvEnvironment(
-        enabled: true,
-        child: TvNavigation(child: child!),
-      ),
-      home: TvLibraryPage(runtime: runtime),
-    );
+  navigatorObservers: observers,
+  builder: (context, child) =>
+      TvEnvironment(enabled: true, child: TvNavigation(child: child!)),
+  home: TvLibraryPage(runtime: runtime),
+);
 
 /// PlayerPage 在 widget 测试里会实例化 media_kit 原生播放器而抛错，所以用一个
 /// 捕获 router 顶替 AppScreen.player 路由：仍走真实 pushAppPage 路径，但只渲染
 /// 一个可断言的占位，不触碰原生资源。
 Widget _resumeCaptureApp(RootStackRouter router) => MaterialApp(
-  builder: (context, child) => TvEnvironment(
-    enabled: true,
-    child: TvNavigation(child: child!),
-  ),
+  builder: (context, child) =>
+      TvEnvironment(enabled: true, child: TvNavigation(child: child!)),
   home: AppNavigation(
     router: router,
     child: Router(routerDelegate: router.delegate()),
@@ -191,9 +187,7 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
-  testWidgets('hero uses the most recent unfinished history record', (
-    t,
-  ) async {
+  testWidgets('hero uses the most recent unfinished history record', (t) async {
     await t.binding.setSurfaceSize(const Size(1280, 720));
     addTearDown(() => t.binding.setSurfaceSize(null));
     final runtime = TvRuntime();
@@ -223,9 +217,8 @@ void main() {
     expect(find.byKey(const ValueKey('tv-continue-hero')), findsNothing);
     expect(FocusManager.instance.primaryFocus?.debugLabel, 'nav-0');
 
-    await personalLibraryFor(runtime).record(
-      _record(id: 'done', vid: '10', finished: true),
-    );
+    await personalLibraryFor(runtime)
+        .record(_record(id: 'done', vid: '10', finished: true));
     await t.pumpAndSettle();
     expect(find.byKey(const ValueKey('tv-continue-hero')), findsNothing);
     await t.pumpWidget(const SizedBox());
@@ -319,10 +312,7 @@ void main() {
     );
     toggle.focusNode!.requestFocus();
     await t.pumpAndSettle();
-    expect(
-      FocusManager.instance.primaryFocus?.debugLabel,
-      'tv-theme-toggle',
-    );
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'tv-theme-toggle');
     expect(t.takeException(), isNull);
     await t.pumpWidget(const SizedBox());
   });

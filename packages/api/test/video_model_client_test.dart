@@ -220,7 +220,9 @@ class V5EgdiAdapter implements HttpClientAdapter {
   final bool videoTab;
   final List<RequestOptions> requests = [];
 
-  static String _model() => jsonEncode({'video_list': [row(720)]});
+  static String _model() => jsonEncode({
+    'video_list': [row(720)],
+  });
 
   @override
   Future<ResponseBody> fetch(
@@ -235,7 +237,11 @@ class V5EgdiAdapter implements HttpClientAdapter {
         jsonEncode({
           'code': 0,
           'data': player
-              ? {'1004': {'123': {'video_model': _model()}}}
+              ? {
+                  '1004': {
+                    '123': {'video_model': _model()},
+                  },
+                }
               : <String, Object?>{},
         }),
         200,
@@ -246,7 +252,11 @@ class V5EgdiAdapter implements HttpClientAdapter {
         jsonEncode({
           'code': 0,
           'data': videoTab
-              ? {'video_model_data': {'123': {'video_model': _model()}}}
+              ? {
+                  'video_model_data': {
+                    '123': {'video_model': _model()},
+                  },
+                }
               : <String, Object?>{},
         }),
         200,
@@ -259,9 +269,8 @@ class V5EgdiAdapter implements HttpClientAdapter {
     );
   }
 
-  RequestOptions get v5Player => requests.firstWhere(
-    (options) => options.uri.path.contains('/player/v1'),
-  );
+  RequestOptions get v5Player =>
+      requests.firstWhere((options) => options.uri.path.contains('/player/v1'));
   RequestOptions get v5Tab => requests.firstWhere(
     (options) => options.uri.path.contains('/video_tab/'),
   );
@@ -301,7 +310,13 @@ class LegacyRetryAdapter implements HttpClientAdapter {
         jsonEncode({
           'code': 0,
           'data': {
-            '1004': {'123': {'video_model': jsonEncode({'video_list': [row(720)]})}},
+            '1004': {
+              '123': {
+                'video_model': jsonEncode({
+                  'video_list': [row(720)],
+                }),
+              },
+            },
           },
         }),
         200,
@@ -983,14 +998,14 @@ void main() {
       isFalse,
     );
     // 与改前"不传 egdi"的调用逐字节比对，证明空值没有污染签名串。
-    final baseline = V5PlaybackRequestBuilder(
-      clockMillis: () => 1700000000123,
-    ).player(
-      '123',
-      deviceId: '7661622467441478681',
-      iid: '3912088544850522',
-      cdid: 'fixed-cdid',
-    ).url;
+    final baseline = V5PlaybackRequestBuilder(clockMillis: () => 1700000000123)
+        .player(
+          '123',
+          deviceId: '7661622467441478681',
+          iid: '3912088544850522',
+          cdid: 'fixed-cdid',
+        )
+        .url;
     expect(url, Uri.parse(baseline).toString());
   });
   test('v5 video_tab 同样把 egdi 签进 GET query，空值不写', () async {
@@ -1020,17 +1035,16 @@ void main() {
     expect(empty.contains('klink_egdi'), isFalse);
   });
   test('v5 player 正文是 gzip，mixed map 键为 "1" 且 biz_param 带 caller_scene', () {
-    final request = V5PlaybackRequestBuilder(
-      clockMillis: () => 1700000000123,
-    ).player(
-      '123',
-      deviceId: '7661622467441478681',
-      iid: '3912088544850522',
-      cdid: 'fixed-cdid',
-    );
-    final payload =
-        jsonDecode(utf8.decode(zlib.decode(request.body!)))
-            as Map<String, dynamic>;
+    final request = V5PlaybackRequestBuilder(clockMillis: () => 1700000000123)
+        .player(
+          '123',
+          deviceId: '7661622467441478681',
+          iid: '3912088544850522',
+          cdid: 'fixed-cdid',
+        );
+    final payload = jsonDecode(
+      utf8.decode(zlib.decode(request.body!)),
+    ) as Map<String, dynamic>;
     expect(payload['mixed_video_id_map'], {
       '1': ['123'],
     }, reason: '88d24d5: the mixed map key moved from 1004 to 1');
@@ -1063,8 +1077,10 @@ void main() {
       }
     }
     expect(playerPosts, hasLength(2));
-    expect(adapter.requests[playerPosts[0]].uri.path,
-        contains('multi_video_model/player/v1'));
+    expect(
+      adapter.requests[playerPosts[0]].uri.path,
+      contains('multi_video_model/player/v1'),
+    );
     expect(
       adapter.requests[playerPosts[1]].uri.path,
       contains('multi_video_model/v1/'),
@@ -1118,8 +1134,10 @@ void main() {
         },
       ],
     };
-    expect(VideoModelClient.selectTrack(info).url.toString(),
-        'https://a.qznovelvod.com/avc.mp4');
+    expect(
+      VideoModelClient.selectTrack(info).url.toString(),
+      'https://a.qznovelvod.com/avc.mp4',
+    );
   });
   test('key_seed 在手而片源声明加密却缺 spade_a：跳过，绝不按明文播', () {
     // 与 MediaUrlDecoder.decrypt 相反的加密方向：用 aesCbcEncryptNoPadding
@@ -1140,10 +1158,16 @@ void main() {
       Uint8List.sublistView(digest, 16, 32),
       block,
     );
-    final encoded =
-        base64Encode(Uint8List.fromList([0xa8, 0, 1, 0, ...cipher]));
-    Map<String, dynamic> row(String codec, String url, int px,
-            {Map<String, dynamic>? encryptInfo, String? spade}) {
+    final encoded = base64Encode(
+      Uint8List.fromList([0xa8, 0, 1, 0, ...cipher]),
+    );
+    Map<String, dynamic> row(
+      String codec,
+      String url,
+      int px, {
+      Map<String, dynamic>? encryptInfo,
+      String? spade,
+    }) {
       final entry = <String, dynamic>{
         'codec_type': codec,
         'definition': '${px}p',
@@ -1155,6 +1179,7 @@ void main() {
       if (spade != null) entry['spade_a'] = spade;
       return entry;
     }
+
     // 声明加密（encrypt: true）却缺 spade_a 的档位必须被跳过——即使清晰度
     // 更高、即使它的 URL 能用 key_seed 解出；另一个「声明明文」的档位才可播。
     final info = {
@@ -1170,11 +1195,10 @@ void main() {
     // 只有「声明加密却缺 spade_a」的档位时不返回任何轨。
     final encryptedOnly = {
       'key_seed': base64Encode(seed),
-      'video_list': [row('h264', encoded, 720, encryptInfo: {'encrypt': true})],
+      'video_list': [
+        row('h264', encoded, 720, encryptInfo: {'encrypt': true}),
+      ],
     };
-    expect(
-      () => VideoModelClient.selectTrack(encryptedOnly),
-      throwsStateError,
-    );
+    expect(() => VideoModelClient.selectTrack(encryptedOnly), throwsStateError);
   });
 }

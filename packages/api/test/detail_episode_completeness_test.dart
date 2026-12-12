@@ -82,41 +82,48 @@ List<Map<String, dynamic>> videos(int count) => [
 ];
 
 /// 真实官网形态：`vid_list` 只有限免前缀，且 vid 是不透明 token。
-String opaqueWebPage(List<String> vids, {int episodeCount = 45}) => routerPage(jsonEncode({
-  'loaderData': {
-    'player_(series_id)/page': {
-      'isSuccess': true,
-      'series_id': id,
-      'seriesDetail': {
+String opaqueWebPage(List<String> vids, {int episodeCount = 45}) => routerPage(
+  jsonEncode({
+    'loaderData': {
+      'player_(series_id)/page': {
+        'isSuccess': true,
         'series_id': id,
-        'series_name': '限免前缀剧',
-        'series_cover': 'https://p3-sign.example.com/cover.jpg',
-        'vid_list': vids,
-        'episode_cnt': episodeCount,
-        'accessible_episode_cnt': vids.length,
-      },
-    },
-  },
-}));
-
-/// 旧形态：全集数字 vid，可带限免边界。
-String numericWebPage(List<String> vids, {int? episodeCount, int? accessible}) =>
-    routerPage(jsonEncode({
-      'loaderData': {
-        'player_(series_id)/page': {
-          'isSuccess': true,
+        'seriesDetail': {
           'series_id': id,
-          'seriesDetail': {
-            'series_id': id,
-            'series_name': '旧官网剧',
-            'series_cover': 'https://p3-sign.example.com/cover.jpg',
-            'vid_list': vids,
-            'episode_cnt': ?episodeCount,
-            'accessible_episode_cnt': ?accessible,
-          },
+          'series_name': '限免前缀剧',
+          'series_cover': 'https://p3-sign.example.com/cover.jpg',
+          'vid_list': vids,
+          'episode_cnt': episodeCount,
+          'accessible_episode_cnt': vids.length,
         },
       },
-    }));
+    },
+  }),
+);
+
+/// 旧形态：全集数字 vid，可带限免边界。
+String numericWebPage(
+  List<String> vids, {
+  int? episodeCount,
+  int? accessible,
+}) => routerPage(
+  jsonEncode({
+    'loaderData': {
+      'player_(series_id)/page': {
+        'isSuccess': true,
+        'series_id': id,
+        'seriesDetail': {
+          'series_id': id,
+          'series_name': '旧官网剧',
+          'series_cover': 'https://p3-sign.example.com/cover.jpg',
+          'vid_list': vids,
+          'episode_cnt': ?episodeCount,
+          'accessible_episode_cnt': ?accessible,
+        },
+      },
+    },
+  }),
+);
 
 String routerPage(String json) =>
     '<html><script>window._ROUTER_DATA=$json;</script></html>';
@@ -236,7 +243,10 @@ void main() {
 
     test('两路都失败时仍抛出错误，不返回残缺列表', () async {
       final adapter = DetailAdapter(failWeb: true, failApp: true);
-      await expectLater(client(adapter).detail(id), throwsA(isA<CatalogError>()));
+      await expectLater(
+        client(adapter).detail(id),
+        throwsA(isA<CatalogError>()),
+      );
     });
 
     test('App 失败时直接抛错，官网页不再兜底', () async {

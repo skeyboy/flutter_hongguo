@@ -81,15 +81,14 @@ void main() {
       'Hongguo-0.4.0-android-tv-arm64-v8a.apk',
     ]);
     expect(
-      const UpdateTarget(platform: ReleasePlatform.androidTV, abis: ['x86_64'])
-          .installer(x86)!
-          .name,
+      const UpdateTarget(
+        platform: ReleasePlatform.androidTV,
+        abis: ['x86_64'],
+      ).installer(x86)!.name,
       'Hongguo-0.4.0-android-tv-x86_64.apk',
     );
     // A phone-only release is not silently offered to a television.
-    final phoneOnly = releaseWith([
-      'Hongguo-0.4.0-android-arm64-v8a.apk',
-    ]);
+    final phoneOnly = releaseWith(['Hongguo-0.4.0-android-arm64-v8a.apk']);
     expect(
       const UpdateTarget(platform: ReleasePlatform.androidTV)
           .installer(phoneOnly),
@@ -99,7 +98,8 @@ void main() {
 
   test('both Android flavors are installable', () {
     expect(
-      const UpdateTarget(platform: ReleasePlatform.androidTV).hasInstallableAsset,
+      const UpdateTarget(platform: ReleasePlatform.androidTV)
+          .hasInstallableAsset,
       isTrue,
     );
   });

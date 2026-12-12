@@ -5,11 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hongguo_tv/hongguo_tv.dart';
 
 /// 把播放器需要的回调收敛到一处，测试只关心主题/文字可读性。
-TvPlayerSurface _surface({
-  Key? key,
-  required Widget video,
-  bool busy = false,
-}) {
+TvPlayerSurface _surface({Key? key, required Widget video, bool busy = false}) {
   return TvPlayerSurface(
     key: key,
     video: video,
@@ -118,10 +114,10 @@ void main() {
   });
 
   test('三处强制深色覆盖已移除，改为跟随 Theme.of(context).brightness', () {
-    final surface = File('../tv/lib/src/player_surface.dart').readAsStringSync();
-    final detail = File(
-      'lib/features/tv/tv_detail_page.dart',
-    ).readAsStringSync();
+    final surface = File('../tv/lib/src/player_surface.dart')
+        .readAsStringSync();
+    final detail = File('lib/features/tv/tv_detail_page.dart')
+        .readAsStringSync();
     final player = File('lib/features/player_page.dart').readAsStringSync();
 
     final sources = {
@@ -135,11 +131,7 @@ void main() {
         isFalse,
         reason: '$name 不应再强制深色覆盖',
       );
-      expect(
-        source,
-        contains('Theme.of(context)'),
-        reason: '$name 应跟随父主题',
-      );
+      expect(source, contains('Theme.of(context)'), reason: '$name 应跟随父主题');
     });
 
     // 播放器控制条底色/文字按亮度取值，视频画面仍由传入的 video 保持深色。

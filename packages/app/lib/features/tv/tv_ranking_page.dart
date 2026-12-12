@@ -227,8 +227,8 @@ class _TvRankingPageState extends State<TvRankingPage> {
     final boardText = board.isEmpty
         ? ''
         : board.endsWith('榜')
-            ? board
-            : '$board榜';
+        ? board
+        : '$board榜';
     final name = [
       if (track.isNotEmpty) track,
       if (boardText.isNotEmpty) boardText,
@@ -236,8 +236,8 @@ class _TvRankingPageState extends State<TvRankingPage> {
     final heading = name.isEmpty
         ? '榜单'
         : board.isEmpty
-            ? '$name榜'
-            : name;
+        ? '$name榜'
+        : name;
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
       child: Text(

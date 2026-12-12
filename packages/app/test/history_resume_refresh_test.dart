@@ -164,7 +164,10 @@ void main() {
       Episode(vid: '24', index: 4),
     ];
 
-    final plan = await resolveResumeDetail(runtime, _record(vid: '99', episode: 2));
+    final plan = await resolveResumeDetail(
+      runtime,
+      _record(vid: '99', episode: 2),
+    );
 
     expect(plan.start, 1, reason: '第 2 集对应下标 1');
     expect(plan.offset, Duration.zero, reason: '新 vid 没看过，偏移不适用');

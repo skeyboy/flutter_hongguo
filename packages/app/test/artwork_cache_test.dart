@@ -99,4 +99,66 @@ void main() {
       expect(adapter.calls, 2);
     },
   );
+  test('lookup answers from the published index instead of the disk', () async {
+    await cache.ensure(drama);
+    final found = cache.lookup(drama)!;
+    File(found).deleteSync();
+    // The index is what keeps the local-library build path from stat-ing the
+    // same poster once per row; the next prune pass drops the stale entry.
+    expect(cache.lookup(drama), found);
+  });
+  test(
+    'the folder budget drops the oldest posters with their index entries',
+    () async {
+      final tight = ArtworkCache(
+        root,
+        dio: Dio()..httpClientAdapter = adapter,
+        budgetBytes: 100,
+        pruneAfterDownloads: 1,
+      );
+      addTearDown(tight.close);
+      const first = Drama(
+        id: 'a',
+        title: 'A',
+        cover: 'https://img.example/a.png',
+      );
+      const second = Drama(
+        id: 'b',
+        title: 'B',
+        cover: 'https://img.example/b.png',
+      );
+      const third = Drama(
+        id: 'c',
+        title: 'C',
+        cover: 'https://img.example/c.png',
+      );
+      await tight.ensure(first);
+      expect(tight.lookup(first), isNotNull);
+      await tight.ensure(second);
+      await tight.ensure(third);
+      expect(root.listSync().whereType<File>(), hasLength(1));
+      expect(tight.lookup(third), isNotNull);
+      expect(tight.lookup(second), isNull);
+    },
+  );
+  test('the prune scan is deferred until enough posters arrive', () async {
+    final patient = ArtworkCache(
+      root,
+      dio: Dio()..httpClientAdapter = adapter,
+      budgetBytes: 0,
+      pruneAfterDownloads: 3,
+    );
+    addTearDown(patient.close);
+    for (final id in ['a', 'b']) {
+      await patient.ensure(
+        Drama(id: id, title: id, cover: 'https://img.example/$id.png'),
+      );
+    }
+    // Two downloads do not pay for a full folder scan yet.
+    expect(root.listSync().whereType<File>(), hasLength(2));
+    await patient.ensure(
+      const Drama(id: 'c', title: 'c', cover: 'https://img.example/c.png'),
+    );
+    expect(root.listSync().whereType<File>(), isEmpty);
+  });
 }

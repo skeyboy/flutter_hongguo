@@ -178,7 +178,9 @@ class _DiscoverFilterPageState extends State<DiscoverFilterPage>
         vocabLoading = false;
       });
     } catch (failure) {
-      debugPrint('catalog.filterRows(${widget.binding.genre}) failed: $failure');
+      debugPrint(
+        'catalog.filterRows(${widget.binding.genre}) failed: $failure',
+      );
       if (!mounted) return;
       setState(() {
         vocabError = '词表加载失败';
@@ -275,7 +277,10 @@ class _DiscoverFilterPageState extends State<DiscoverFilterPage>
 
   void _explain(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(key: const ValueKey('filter-page-toast'), content: Text(message)),
+      SnackBar(
+        key: const ValueKey('filter-page-toast'),
+        content: Text(message),
+      ),
     );
   }
 
@@ -336,8 +341,7 @@ class _DiscoverFilterPageState extends State<DiscoverFilterPage>
   }
 
   /// 维度名用上游原文，兜底映射表只在 `row_name` 没来时替它说话。
-  String _dimLabel(CatalogDim row) =>
-      row.label.isNotEmpty
+  String _dimLabel(CatalogDim row) => row.label.isNotEmpty
       ? row.label
       : (catalogDimRowNames[row.key] ?? row.key);
 
@@ -345,7 +349,8 @@ class _DiscoverFilterPageState extends State<DiscoverFilterPage>
   List<String> _missingRows(List<CatalogDim> present) {
     final offered = present.map((row) => row.key).toSet();
     return [
-      for (final key in catalogDimKeysByGenre[widget.binding.genre] ?? const <String>[])
+      for (final key
+          in catalogDimKeysByGenre[widget.binding.genre] ?? const <String>[])
         if (!offered.contains(key) && key != categoryThemeKey)
           catalogDimRowNames[key] ?? key,
     ];
@@ -359,9 +364,7 @@ class _DiscoverFilterPageState extends State<DiscoverFilterPage>
         .where((row) => row.key == categoryThemeKey)
         .expand((row) => row.items)
         .toList();
-    final sections = rows
-        .where((row) => row.key != categoryThemeKey)
-        .toList();
+    final sections = rows.where((row) => row.key != categoryThemeKey).toList();
     final missing = this.rows == null ? const <String>[] : _missingRows(rows);
     return Scaffold(
       appBar: AppBar(
@@ -426,13 +429,13 @@ class _DiscoverFilterPageState extends State<DiscoverFilterPage>
             )
           : double.infinity;
       Widget panel() => _drawerPanel(
-            context,
-            themeItems,
-            sections,
-            missing,
-            bounded: bounded,
-            maxHeight: maxBandHeight,
-          );
+        context,
+        themeItems,
+        sections,
+        missing,
+        bounded: bounded,
+        maxHeight: maxBandHeight,
+      );
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -442,9 +445,7 @@ class _DiscoverFilterPageState extends State<DiscoverFilterPage>
                 : const Duration(milliseconds: 150),
             curve: Curves.easeOutCubic,
             alignment: Alignment.topCenter,
-            child: bandCollapsed
-                ? _drawerPeek(context)
-                : panel(),
+            child: bandCollapsed ? _drawerPeek(context) : panel(),
           ),
           Expanded(
             child: NotificationListener<ScrollNotification>(
@@ -519,10 +520,7 @@ class _DiscoverFilterPageState extends State<DiscoverFilterPage>
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _drawerHandle(context, open: true),
-          content,
-        ],
+        children: [_drawerHandle(context, open: true), content],
       ),
     );
   }
@@ -557,7 +555,10 @@ class _DiscoverFilterPageState extends State<DiscoverFilterPage>
                 const SizedBox(width: 6),
                 Text(
                   '$selected 项已选',
-                  style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: scheme.onSurfaceVariant,
+                  ),
                 ),
               ],
               const Spacer(),
@@ -574,46 +575,44 @@ class _DiscoverFilterPageState extends State<DiscoverFilterPage>
   }
 
   BoxDecoration _drawerDecoration(ColorScheme scheme) => BoxDecoration(
-        color: scheme.surface,
-        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(16)),
-        boxShadow: [
-          BoxShadow(
-            color: scheme.shadow.withValues(alpha: 0.12),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      );
+    color: scheme.surface,
+    borderRadius: const BorderRadius.vertical(bottom: Radius.circular(16)),
+    boxShadow: [
+      BoxShadow(
+        color: scheme.shadow.withValues(alpha: 0.12),
+        blurRadius: 12,
+        offset: const Offset(0, 4),
+      ),
+    ],
+  );
 
   /// 把手：上拖收起、下拖展开，与结果列表滚动方向一致。
   Widget _drawerHandle(BuildContext context, {required bool open}) => Semantics(
-        button: true,
-        label: open ? '收起筛选条件' : '展开筛选条件',
-        child: GestureDetector(
-          key: const ValueKey('filter-page-drawer-handle'),
-          behavior: HitTestBehavior.opaque,
-          onTap: () => setDrawerOpen(!open),
-          onVerticalDragStart: _onHandleDragStart,
-          onVerticalDragUpdate: _onHandleDragUpdate,
-          onVerticalDragEnd: _onHandleDragEnd,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            child: Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: Theme.of(context)
-                      .colorScheme
-                      .onSurfaceVariant
-                      .withValues(alpha: 0.4),
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
+    button: true,
+    label: open ? '收起筛选条件' : '展开筛选条件',
+    child: GestureDetector(
+      key: const ValueKey('filter-page-drawer-handle'),
+      behavior: HitTestBehavior.opaque,
+      onTap: () => setDrawerOpen(!open),
+      onVerticalDragStart: _onHandleDragStart,
+      onVerticalDragUpdate: _onHandleDragUpdate,
+      onVerticalDragEnd: _onHandleDragEnd,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Center(
+          child: Container(
+            width: 40,
+            height: 4,
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.onSurfaceVariant
+                  .withValues(alpha: 0.4),
+              borderRadius: BorderRadius.circular(2),
             ),
           ),
         ),
-      );
+      ),
+    ),
+  );
 
   void _onHandleDragStart(DragStartDetails details) =>
       _handleDragStartY = details.globalPosition.dy;
@@ -766,20 +765,16 @@ class _DiscoverFilterPageState extends State<DiscoverFilterPage>
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _sectionLabel('内容类型'),
-        _chipRow(
-          'genre',
-          [
-            for (final entry in discoverGenreNames.entries)
-              _chip(
-                'filter-page-genre-${entry.key}',
-                entry.value,
-                entry.key == genre,
-                () => unawaited(_pickGenre(entry.key)),
-                rowKey: 'genre',
-              ),
-          ],
-          scrollable: false,
-        ),
+        _chipRow('genre', [
+          for (final entry in discoverGenreNames.entries)
+            _chip(
+              'filter-page-genre-${entry.key}',
+              entry.value,
+              entry.key == genre,
+              () => unawaited(_pickGenre(entry.key)),
+              rowKey: 'genre',
+            ),
+        ], scrollable: false),
         if (vocabError != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
@@ -816,62 +811,57 @@ class _DiscoverFilterPageState extends State<DiscoverFilterPage>
         else ...[
           // 题材是二级，完整词表来自当前一级的桶；换一级后这里读到的是新桶。
           _sectionLabel('题材'),
-          _chipRow(
-            'theme',
-            [
+          _chipRow('theme', [
+            _chip(
+              'filter-page-theme-all',
+              '全部',
+              theme == null || theme.isEmpty,
+              () {
+                widget.binding.selectTheme('');
+                _onFilterChanged();
+              },
+              rowKey: 'theme',
+            ),
+            for (final item in themeItems)
               _chip(
-                'filter-page-theme-all',
-                '全部',
-                theme == null || theme.isEmpty,
+                'filter-page-theme-${item.id}',
+                item.name,
+                theme == item.id,
                 () {
-                  widget.binding.selectTheme('');
+                  widget.binding.selectTheme(item.id);
                   _onFilterChanged();
                 },
                 rowKey: 'theme',
               ),
-              for (final item in themeItems)
-                _chip(
-                  'filter-page-theme-${item.id}',
-                  item.name,
-                  theme == item.id,
-                  () {
-                    widget.binding.selectTheme(item.id);
-                    _onFilterChanged();
-                  },
-                  rowKey: 'theme',
-                ),
-            ],
-          ),
+          ]),
           // 按 `filterRows` 返回的顺序逐维分区：上游给的顺序就是面板的顺序，
           // 页面不重新发明。
           for (final section in sections) ...[
             _sectionLabel(_dimLabel(section)),
-            _chipRow(
-              'dim-${section.key}',
-              [
+            _chipRow('dim-${section.key}', [
+              _chip(
+                'filter-page-any-${section.key}',
+                '不限',
+                (widget.binding.dims[section.key] ?? const <String>[]).isEmpty,
+                () {
+                  widget.binding.pickDim(section.key, null);
+                  _onFilterChanged();
+                },
+                rowKey: 'dim-${section.key}',
+              ),
+              for (final item in section.items)
                 _chip(
-                  'filter-page-any-${section.key}',
-                  '不限',
-                  (widget.binding.dims[section.key] ?? const <String>[]).isEmpty,
+                  'filter-page-dim-${section.key}-${item.id}',
+                  item.name,
+                  (widget.binding.dims[section.key] ?? const <String>[])
+                      .contains(item.id),
                   () {
-                    widget.binding.pickDim(section.key, null);
+                    widget.binding.pickDim(section.key, item.id);
                     _onFilterChanged();
                   },
                   rowKey: 'dim-${section.key}',
                 ),
-                for (final item in section.items)
-                  _chip(
-                    'filter-page-dim-${section.key}-${item.id}',
-                    item.name,
-                    (widget.binding.dims[section.key] ?? const <String>[]).contains(item.id),
-                    () {
-                      widget.binding.pickDim(section.key, item.id);
-                      _onFilterChanged();
-                    },
-                    rowKey: 'dim-${section.key}',
-                  ),
-              ],
-            ),
+            ]),
           ],
           if (missing.isNotEmpty)
             Padding(
@@ -888,23 +878,19 @@ class _DiscoverFilterPageState extends State<DiscoverFilterPage>
         ],
         _sectionLabel('排序'),
         // 排序继承发现页当前档位，页内可改三档；改动同样实时写回。
-        _chipRow(
-          'sort',
-          [
-            for (final key in catalogSortKeys)
-              _chip(
-                'filter-page-sort-$key',
-                catalogSortLabels[key] ?? key,
-                widget.binding.sort == key,
-                () {
-                  widget.binding.selectSort(key);
-                  _onFilterChanged();
-                },
-                rowKey: 'sort',
-              ),
-          ],
-          scrollable: false,
-        ),
+        _chipRow('sort', [
+          for (final key in catalogSortKeys)
+            _chip(
+              'filter-page-sort-$key',
+              catalogSortLabels[key] ?? key,
+              widget.binding.sort == key,
+              () {
+                widget.binding.selectSort(key);
+                _onFilterChanged();
+              },
+              rowKey: 'sort',
+            ),
+        ], scrollable: false),
         const Divider(height: 1),
       ],
     );

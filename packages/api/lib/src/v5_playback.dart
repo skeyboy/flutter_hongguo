@@ -195,9 +195,7 @@ class V5PlaybackRequestBuilder {
     bool single = false,
   }) {
     final signed = signer.signPlaybackGet(
-      single
-          ? V5PlaybackEndpoints.singleTab
-          : V5PlaybackEndpoints.videoTab,
+      single ? V5PlaybackEndpoints.singleTab : V5PlaybackEndpoints.videoTab,
       v5VideoTabQuery(
         vid: vid,
         deviceId: deviceId,

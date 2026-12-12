@@ -1,7 +1,14 @@
 import 'package:flutter/foundation.dart'
     show debugDefaultTargetPlatformOverride;
 import 'package:flutter/material.dart'
-    show ChoiceChip, Offset, Scrollable, ScrollableState, Scrollbar, Size, ValueKey;
+    show
+        ChoiceChip,
+        Offset,
+        Scrollable,
+        ScrollableState,
+        Scrollbar,
+        Size,
+        ValueKey;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hongguo_app/widgets/horizontal_wheel.dart';
@@ -74,29 +81,30 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('on desktop the 主题 row slides sideways with a controller of its own', (
-    tester,
-    ) async {
-    await mount(tester, DesktopCatalog());
-    final rail = find.byKey(const ValueKey('theme-rail'));
-    // 横滑能力照旧，但不再画 track/thumb：滚动条视觉会压在 chip 的亮边上，
-    // 也让这一行多一层 hover 命中。controller 仍属于这一行自己，不落到
-    // PrimaryScrollController 的陷阱里。
-    expect(
-      find.ancestor(of: rail, matching: find.byType(Scrollbar)),
-      findsNothing,
-    );
-    expect(
-      find.ancestor(of: rail, matching: find.byType(HorizontalWheel)),
-      findsOneWidget,
-    );
-    expect(rail, findsOneWidget);
-    // 溢出不再是菜单：第九个之后的 主题 也是行的孩子，整行靠水平滑动读完。
-    expect(find.byKey(const ValueKey('theme-rail-cate_15')), findsOneWidget);
-    expect(find.byKey(const ValueKey('theme-rail-more')), findsNothing);
-    debugDefaultTargetPlatformOverride = null;
-    expect(tester.takeException(), isNull);
-  });
+  testWidgets(
+    'on desktop the 主题 row slides sideways with a controller of its own',
+    (tester) async {
+      await mount(tester, DesktopCatalog());
+      final rail = find.byKey(const ValueKey('theme-rail'));
+      // 横滑能力照旧，但不再画 track/thumb：滚动条视觉会压在 chip 的亮边上，
+      // 也让这一行多一层 hover 命中。controller 仍属于这一行自己，不落到
+      // PrimaryScrollController 的陷阱里。
+      expect(
+        find.ancestor(of: rail, matching: find.byType(Scrollbar)),
+        findsNothing,
+      );
+      expect(
+        find.ancestor(of: rail, matching: find.byType(HorizontalWheel)),
+        findsOneWidget,
+      );
+      expect(rail, findsOneWidget);
+      // 溢出不再是菜单：第九个之后的 主题 也是行的孩子，整行靠水平滑动读完。
+      expect(find.byKey(const ValueKey('theme-rail-cate_15')), findsOneWidget);
+      expect(find.byKey(const ValueKey('theme-rail-more')), findsNothing);
+      debugDefaultTargetPlatformOverride = null;
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('词表缺行: the entry page says so and the 类型 row still works', (
     tester,
@@ -122,10 +130,7 @@ void main() {
     // Not a blank box: it names the dimensions this type was expected to
     // publish and did not get (缺维三态如实呈现).
     expect(find.byKey(const ValueKey('filter-page-missing')), findsOneWidget);
-    expect(
-      find.text('本次词表没给：设定、背景、受众、状态、时间、画风'),
-      findsOneWidget,
-    );
+    expect(find.text('本次词表没给：设定、背景、受众、状态、时间、画风'), findsOneWidget);
     // No 维度 was invented to fill the gap: the rows the vocabulary would have
     // carried are absent.
     expect(find.text('穿越'), findsNothing);
@@ -266,7 +271,10 @@ void main() {
         const FakeAccessibilityFeatures(disableAnimations: true);
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
     // 先把行停在中间某处，再点一枚目标 offset 不同的 chip。
-    await tester.drag(find.byKey(const ValueKey('theme-rail')), const Offset(-400, 0));
+    await tester.drag(
+      find.byKey(const ValueKey('theme-rail')),
+      const Offset(-400, 0),
+    );
     await tester.pumpAndSettle();
     final chip = find.byKey(const ValueKey('theme-rail-cate_30'));
     await tester.tap(chip);

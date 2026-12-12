@@ -9,8 +9,7 @@ enum CoverAxis { portrait, landscape }
 ///
 /// 当前 API 无横封字段，landscape 为预留能力，不伪造数据：本文件只提供布局形状，
 /// 调用方不得据此编造横封剧名、集数、徽标或热度。
-const String landscapeReservationNote =
-    '当前 API 无横封字段，landscape 为预留能力，不伪造数据';
+const String landscapeReservationNote = '当前 API 无横封字段，landscape 为预留能力，不伪造数据';
 
 /// 按视口宽度 / 紧凑度 / 宿主平台 / 封面方向算出剧集网格 delegate。
 ///
