@@ -76,25 +76,38 @@ class MediaKitFeedPlayer implements FeedPlayer {
     _errorSub = _player.stream.error.listen((value) {
       if (value.isNotEmpty) _failures.add(value);
     });
+    // 首帧之后才知道真实宽高；用它按屏幕方向自适应取景，而不是猜 9:16。
+    _widthSub = _player.stream.width.listen((value) {
+      _dimensions.value = (value, _dimensions.value.$2);
+    });
+    _heightSub = _player.stream.height.listen((value) {
+      _dimensions.value = (_dimensions.value.$1, value);
+    });
   }
 
   final AppRuntime _runtime;
   late final Player _player;
   late final VideoController _controller;
   StreamSubscription<String>? _errorSub;
+  StreamSubscription<int?>? _widthSub, _heightSub;
+  final _dimensions = ValueNotifier<(int?, int?)>((null, null));
   PlaybackJob? _job;
   int _openSeq = 0;
   bool _disposed = false;
   final _failures = StreamController<Object>.broadcast();
 
   @override
-  Widget get view => Builder(
-    // 取景策略随视口方向走：竖屏铺满（cover），横屏才等比（contain）。
-    // 交给 Builder 是为了拿到本页 MediaQuery，而不是在构造时定死。
-    builder: (context) => Video(
+  Widget get view => ValueListenableBuilder(
+    valueListenable: _dimensions,
+    // 取景按真实视频宽高比与当前屏幕宽高自适应；首帧未到时先整帧显示。
+    builder: (context, dimensions, _) => Video(
       controller: _controller,
       controls: NoVideoControls,
-      fit: immersiveVideoFit(context),
+      fit: adaptiveVideoFit(
+        context,
+        videoWidth: dimensions.$1,
+        videoHeight: dimensions.$2,
+      ),
     ),
   );
 
@@ -153,6 +166,10 @@ class MediaKitFeedPlayer implements FeedPlayer {
     _disposed = true;
     await _errorSub?.cancel();
     _errorSub = null;
+    await _widthSub?.cancel();
+    await _heightSub?.cancel();
+    _widthSub = _heightSub = null;
+    _dimensions.dispose();
     final job = _job;
     _job = null;
     // Cancel preparation now, return the lease only after the player closed —

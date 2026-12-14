@@ -686,13 +686,13 @@ class _PlayerPageState extends State<PlayerPage>
     // 影院模式的无黑边窗口跟随真实视频比例（首帧之后才拿到尺寸）。
     subscriptions.add(
       player.stream.width.listen((value) {
-        _videoWidth = value;
+        if (_videoWidth != value) _redraw(() => _videoWidth = value);
         _applyTheaterAspect();
       }),
     );
     subscriptions.add(
       player.stream.height.listen((value) {
-        _videoHeight = value;
+        if (_videoHeight != value) _redraw(() => _videoHeight = value);
         _applyTheaterAspect();
       }),
     );
@@ -1897,8 +1897,12 @@ class _PlayerPageState extends State<PlayerPage>
     // This page owns the background/PiP policy.
     pauseUponEnteringBackgroundMode: false,
     controls: NoVideoControls,
-    // 竖屏铺满：短剧是 9:16，等比适应会在上下各留一块黑屏；横屏/桌面仍等比。
-    fit: immersiveVideoFit(context),
+    // 按真实视频比例与屏幕宽高/方向自适应：接近才铺满，差别大就整帧显示。
+    fit: adaptiveVideoFit(
+      context,
+      videoWidth: _videoWidth,
+      videoHeight: _videoHeight,
+    ),
   );
 
   /// PiP/系统悬浮窗的简化页：没有 PageView，只摆当前集的遮罩。

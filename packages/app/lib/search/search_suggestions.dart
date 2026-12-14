@@ -40,11 +40,19 @@ class SearchSuggester {
     if (cached != null && now().difference(cached.at) < fresh) {
       return Future.value(cached.rows);
     }
-    return _pending[genre] ??= _fetch(catalog, genre).then((rows) {
-      _pending.remove(genre);
+    final pending = _pending[genre];
+    if (pending != null) return pending;
+    final fetch = _fetch(catalog, genre).then((rows) {
       if (rows.isNotEmpty) _saved[genre] = (at: now(), rows: rows);
       return rows;
     });
+    _pending[genre] = fetch;
+    // 失败也必须撤销在途标记：否则一次异常会让这个 genre 的后续请求
+    // 永远拿到同一个失败的 Future，再也不重试。
+    fetch.whenComplete(() {
+      if (identical(_pending[genre], fetch)) _pending.remove(genre);
+    }).ignore();
+    return fetch;
   }
 
   Future<List<Suggestion>> _fetch(

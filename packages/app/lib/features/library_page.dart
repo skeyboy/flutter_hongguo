@@ -1252,7 +1252,14 @@ class _LibraryPageState extends LibraryPageStateBase {
         feed.loading = false;
       });
       final age = feedCache.now().difference(cached.updated);
-      if (!force && !age.isNegative && age < const Duration(seconds: 30)) {
+      // 搜索是「用户刚刚问的这个词」，30 秒内的磁盘快照不能代替一次新请求：
+      // 若上次命中恰是上游暂时空包，快照里的空列表会让下一次搜索直接显示
+      // 「无结果」。目录浏览仍走原快捷路径。
+      final isSearch = (params['query'] as String).isNotEmpty;
+      if (!force &&
+          !isSearch &&
+          !age.isNegative &&
+          age < const Duration(seconds: 30)) {
         setState(() => feed.refreshing = false);
         feed.visited = true;
         _scheduleMore(feed);
@@ -1408,6 +1415,11 @@ class _LibraryPageState extends LibraryPageStateBase {
   }
 
   Future<void> _saveSnapshot(_ThemeFeed feed, String key, int current) async {
+    // 搜索的空结果常是上游暂时抖动，不是「这个词永远没有剧」。写进 7 天
+    // 快照后，下一次同样的搜索会先画出空列表，观感就是「第二次搜不到」。
+    if ((paramsOf(key)['query'] as String).isNotEmpty && feed.items.isEmpty) {
+      return;
+    }
     final page = CatalogPage(List.of(feed.items), nextCursor: feed.cursor);
     try {
       await feedCache.writeFeed(key, page);
