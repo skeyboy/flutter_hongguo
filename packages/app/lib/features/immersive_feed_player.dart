@@ -6,6 +6,7 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
 import '../platform/runtime.dart';
+import '../playback/video_fit.dart';
 
 const bool _softwareVideo = bool.fromEnvironment('HONGGUO_SOFTWARE_VIDEO');
 
@@ -87,7 +88,15 @@ class MediaKitFeedPlayer implements FeedPlayer {
   final _failures = StreamController<Object>.broadcast();
 
   @override
-  Widget get view => Video(controller: _controller, controls: NoVideoControls);
+  Widget get view => Builder(
+    // 取景策略随视口方向走：竖屏铺满（cover），横屏才等比（contain）。
+    // 交给 Builder 是为了拿到本页 MediaQuery，而不是在构造时定死。
+    builder: (context) => Video(
+      controller: _controller,
+      controls: NoVideoControls,
+      fit: immersiveVideoFit(context),
+    ),
+  );
 
   @override
   Stream<Object> get failures => _failures.stream;

@@ -32,6 +32,7 @@ import '../playback/playback_failure.dart';
 import '../playback/screen_wake_lock.dart';
 import '../playback/auto_next_recovery.dart';
 import '../playback/player_center_overlay.dart';
+import '../playback/video_fit.dart';
 import '../playback/transport_player.dart';
 import '../playback/capability_preferences.dart';
 import '../cast/cast_device_sheet.dart';
@@ -1896,6 +1897,8 @@ class _PlayerPageState extends State<PlayerPage>
     // This page owns the background/PiP policy.
     pauseUponEnteringBackgroundMode: false,
     controls: NoVideoControls,
+    // 竖屏铺满：短剧是 9:16，等比适应会在上下各留一块黑屏；横屏/桌面仍等比。
+    fit: immersiveVideoFit(context),
   );
 
   /// PiP/系统悬浮窗的简化页：没有 PageView，只摆当前集的遮罩。
