@@ -20,6 +20,7 @@ class _FeedCatalog extends FakeCatalog {
   final List<CatalogPage> pages;
   final Map<String, DramaDetail> _details;
   final requestedCursors = <String?>[];
+  final requestedSeen = <List<String>>[];
 
   @override
   Future<CatalogPage> browse({
@@ -33,6 +34,7 @@ class _FeedCatalog extends FakeCatalog {
     lastSort = sort;
     browseCalls++;
     requestedCursors.add(cursor);
+    requestedSeen.add(List<String>.of(seen));
     final index = requestedCursors.length - 1;
     return index < pages.length ? pages[index] : const CatalogPage([]);
   }
@@ -124,12 +126,14 @@ Widget _app(
   AppRuntime runtime, {
   FeedPlayerFactory? playerFactory,
   FeedMultiEpisodeLaunch? launchPlayer,
+  int feedSeed = 0,
 }) => MaterialApp(
   home: ImmersiveFeedPage(
     runtime: runtime,
     playerFactory:
         playerFactory ?? ((runtime) => FakeFeedPlayer(FakePlaybackLog(), 0)),
     launchPlayer: launchPlayer ?? pushMultiEpisodePage,
+    feedSeed: feedSeed,
   ),
 );
 
@@ -619,5 +623,118 @@ void main() {
     expect(log.lastVid, 'd1-v7');
     // 三个实例都只被打开过自己那部剧的第一集。
     expect(log.opens.map((o) => o.vid).toList(), ['d1-v7', 'd2-v9', 'd1-v7']);
+  });
+
+  // ---- 首屏多样化：历史去重 + 种子轮转 ---------------------------------
+
+  test('orderFeed sinks watched dramas and rotates the fresh head by seed', () {
+    final items = [
+      _drama('a', '剧A'),
+      _drama('b', '剧B'),
+      _drama('c', '剧C'),
+      _drama('d', '剧D'),
+    ];
+    final watched = {'a', 'b'};
+
+    // fresh 只有 c、d：seed=0 不轮转，已看的 a、b 沉底。
+    final zero = orderFeed(items, watchedIds: watched, seed: 0);
+    expect(zero.map((d) => d.id), ['c', 'd', 'a', 'b']);
+
+    // seed=1：fresh 从下标 1 起轮转，已看的仍沉底。
+    final one = orderFeed(items, watchedIds: watched, seed: 1);
+    expect(one.map((d) => d.id), ['d', 'c', 'a', 'b']);
+
+    // 全部看过时不重排，保持上游原序，避免轮转把集合顺序打乱。
+    final all = orderFeed(items, watchedIds: {'a', 'b', 'c', 'd'}, seed: 3);
+    expect(all.map((d) => d.id), ['a', 'b', 'c', 'd']);
+
+    // 不足两部不重排。
+    expect(
+      orderFeed(
+        [_drama('a', '剧A')],
+        watchedIds: const {},
+        seed: 9,
+      ).map((d) => d.id),
+      ['a'],
+    );
+  });
+
+  testWidgets('feed seed rotates the first card so cold starts differ', (
+    tester,
+  ) async {
+    Future<List<String>> firstCardAt(int seed) async {
+      // 先泵入空树销毁上一轮 State：否则两个 ImmersiveFeedPage 的
+      // runtimeType/key 相同，Flutter 会复用同一个 State，不会重新 _reload。
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      final catalog = _FeedCatalog([
+        CatalogPage([_drama('a', '剧A'), _drama('b', '剧B')]),
+      ]);
+      await tester.pumpWidget(_app(FakeRuntime(catalog), feedSeed: seed));
+      await tester.pumpAndSettle();
+      final title = tester.widget<Text>(
+        find.byKey(const Key('immersive-feed-title-0')),
+      );
+      return [title.data!];
+    }
+
+    expect((await firstCardAt(0)).single, '剧A');
+    expect((await firstCardAt(1)).single, '剧B');
+  });
+
+  testWidgets('watched history is sent upstream as seen and sunk locally', (
+    tester,
+  ) async {
+    final catalog = _FeedCatalog([
+      CatalogPage([_drama('a', '剧A'), _drama('b', '剧B')]),
+    ]);
+    final runtime = FakeRuntime(catalog);
+    final library = personalLibraryFor(runtime);
+    await library.record(
+      WatchRecord(
+        drama: _drama('a', '剧A'),
+        vid: 'a-1',
+        episode: 1,
+        positionMs: 0,
+        durationMs: 1000,
+        updated: DateTime(2026, 12, 14),
+      ),
+    );
+
+    await tester.pumpWidget(_app(runtime, feedSeed: 0));
+    await tester.pumpAndSettle();
+
+    // 上游收到已看 id（历史去重）。
+    expect(catalog.requestedSeen.first, contains('a'));
+    // 本地首屏把已看的 a 沉到底部，b 在前。
+    final first = tester.widget<Text>(
+      find.byKey(const Key('immersive-feed-title-0')),
+    );
+    expect(first.data, '剧B');
+  });
+
+  testWidgets('the always-on hint label is gone', (tester) async {
+    final runtime = FakeRuntime(
+      _FeedCatalog([
+        CatalogPage([_drama('a', '剧A')]),
+      ]),
+    );
+    await tester.pumpWidget(_app(runtime));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('immersive-feed-label')), findsNothing);
+    expect(find.text('热门短剧 · 上滑下一部 · 点按进入连播'), findsNothing);
+  });
+
+  test('friendlyFeedError hides stack traces for raw exceptions', () {
+    // 业务异常保留可读 message。
+    expect(friendlyFeedError(const CatalogError('上游暂时不可用')), '上游暂时不可用');
+    // 未知异常不会把原始 toString 摆到界面上，转成一句人话。
+    final raw = friendlyFeedError(
+      StateError('DioException [unknown]: HandshakeException at stack#42'),
+    );
+    expect(raw, isNot(contains('DioException')));
+    expect(raw, isNot(contains('stack#42')));
+    expect(raw, isNotEmpty);
   });
 }

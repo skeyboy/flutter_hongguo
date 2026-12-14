@@ -7,6 +7,7 @@ import 'package:hongguo_api/hongguo_api.dart';
 import '../navigation/app_navigation.dart';
 import '../personal/favorite_button.dart';
 import '../platform/runtime.dart';
+import '../playback/playback_failure.dart';
 import '../widgets/drama_cover.dart';
 import 'immersive_feed_player.dart';
 import 'player_page.dart';
@@ -52,6 +53,40 @@ class _BrowseSnapshot {
   const _BrowseSnapshot(this.items, this.nextCursor, this.updated);
 }
 
+/// 把异常翻译成用户能看的一句人话：业务异常自带可读 message 就用它，其余
+/// 交给 [PlaybackFailure] 的分类文案。页面任何位置都不再直接渲染
+/// `error.toString()`——那会把 DioException 堆栈、三层来源清单等调试信息
+/// 摆到用户眼前。
+String friendlyFeedError(Object error) => switch (error) {
+  CatalogError(:final message) => message,
+  IncompleteCatalogResponse(:final message) => message,
+  PlaybackRuntimeError(:final message) => message,
+  PlaybackUnavailable(:final message) => message,
+  _ => PlaybackFailure.classify(error).headline,
+};
+
+/// 首屏推荐排序策略：把已看过的剧沉到底部，其余保持上游的相对顺序但从随机
+/// 起点轮转——这样每次冷启动开头那一批都不同，又不会造假数据、不改变热度
+/// 榜内部次序。`watchedIds` 来自本地观看历史；`seed` 由每次进入页面时生成，
+/// 测试注入固定 seed 即可得到确定的顺序。
+///
+/// 返回的仍是同一批真实 item，仅重排；调用方随后照常按 id 去重与分页。
+List<Drama> orderFeed(
+  List<Drama> items, {
+  required Set<String> watchedIds,
+  required int seed,
+}) {
+  if (items.length < 2) return List<Drama>.of(items);
+  final fresh = <Drama>[];
+  final watched = <Drama>[];
+  for (final drama in items) {
+    (watchedIds.contains(drama.id) ? watched : fresh).add(drama);
+  }
+  if (fresh.isEmpty) return List<Drama>.of(items);
+  final start = seed % fresh.length;
+  return [...fresh.sublist(start), ...fresh.sublist(0, start), ...watched];
+}
+
 /// 真沉浸式竖屏短剧 feed：一页一部剧，上下滑切剧并自动播放。
 ///
 /// 只消费真实 catalog 数据：题材固定 `short_play`，排序固定 `hot_score`
@@ -67,12 +102,13 @@ class _BrowseSnapshot {
 /// 队列排空后才创建，libmpv 原生插件因此永远只有一个活体。测试注入
 /// [playerFactory]，默认走 [createFeedPlayer]。
 class ImmersiveFeedPage extends StatefulWidget {
-  const ImmersiveFeedPage({
+  ImmersiveFeedPage({
     super.key,
     required this.runtime,
     this.playerFactory = createFeedPlayer,
     this.launchPlayer = pushMultiEpisodePage,
-  });
+    int? feedSeed,
+  }) : feedSeed = feedSeed ?? DateTime.now().microsecondsSinceEpoch;
 
   final AppRuntime runtime;
   final FeedPlayerFactory playerFactory;
@@ -80,6 +116,10 @@ class ImmersiveFeedPage extends StatefulWidget {
   /// 「进入多集连播页」的唯一出口：点按卡片、播放按钮与单集播完后的自动
   /// 续播共用。测试注入替身以避免在 widget 测试里拉起真实播放页。
   final FeedMultiEpisodeLaunch launchPlayer;
+
+  /// 首屏轮转种子。默认取微秒时间戳，保证每次冷启动看到不同的开头；测试
+  /// 注入固定值以获得确定的卡片顺序。
+  final int feedSeed;
 
   @override
   State<ImmersiveFeedPage> createState() => _ImmersiveFeedPageState();
@@ -182,9 +222,18 @@ class _ImmersiveFeedPageState extends State<ImmersiveFeedPage> {
     }
 
     try {
-      final page = await _ask();
+      // 历史去重：把本地看过的剧交给上游过滤（filter_ids），本地再按 seed
+      // 轮转首屏顺序。两者叠加，冷启动不再是同一批、同一个开头的剧。
+      final library = personalLibraryFor(widget.runtime);
+      await library.load().catchError((Object _) {});
+      final watchedIds = library.history.map((r) => r.drama.id).toSet();
+      final page = await _ask(seen: watchedIds.toList());
       if (!mounted || current != _revision) return;
-      final fresh = _dedupe(page.items);
+      final fresh = orderFeed(
+        _dedupe(page.items),
+        watchedIds: watchedIds,
+        seed: widget.feedSeed,
+      );
       setState(() {
         _items = fresh;
         _cursor = page.nextCursor;
@@ -432,7 +481,7 @@ class _ImmersiveFeedPageState extends State<ImmersiveFeedPage> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  '${_error ?? _notice}',
+                  _error != null ? friendlyFeedError(_error!) : '$_notice',
                   textAlign: TextAlign.center,
                   style: const TextStyle(color: Colors.white70),
                 ),
@@ -453,7 +502,10 @@ class _ImmersiveFeedPageState extends State<ImmersiveFeedPage> {
     return Scaffold(
       key: const Key('immersive-feed-page'),
       backgroundColor: Colors.black,
-      body: SafeArea(
+      // 视频要顶到状态栏与手势条：整页不再套 SafeArea，安全区只作用在覆盖层
+      // （标题、底部按钮）上，否则上下会各留一条纯黑边。
+      body: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.light,
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -467,7 +519,7 @@ class _ImmersiveFeedPageState extends State<ImmersiveFeedPage> {
                 _terminalState(
                   key: const Key('immersive-feed-error'),
                   icon: Icons.cloud_off_outlined,
-                  message: '$_error',
+                  message: friendlyFeedError(_error!),
                   onRetry: () => unawaited(_reload(force: true)),
                 )
               else
@@ -513,19 +565,6 @@ class _ImmersiveFeedPageState extends State<ImmersiveFeedPage> {
                   ),
                 ),
               ),
-            const Positioned(
-              top: 12,
-              left: 16,
-              child: Text(
-                '热门短剧 · 上滑下一部 · 点按进入连播',
-                key: Key('immersive-feed-label'),
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 13,
-                  shadows: [Shadow(blurRadius: 6, color: Colors.black)],
-                ),
-              ),
-            ),
           ],
         ),
       ),
@@ -708,6 +747,8 @@ class _FeedCardState extends State<_FeedCard> {
 
   @override
   Widget build(BuildContext context) {
+    // 页面整体已铺到系统栏下面，覆盖层自己躲开安全区。
+    final insets = MediaQuery.paddingOf(context);
     final drama = widget.drama;
     final episodes = _detail?.episodes ?? const <Episode>[];
     final current = episodes.isEmpty
@@ -742,7 +783,7 @@ class _FeedCardState extends State<_FeedCard> {
             ),
           ),
           Positioned(
-            top: 40,
+            top: insets.top + 12,
             left: 16,
             right: 16,
             child: Column(
@@ -787,7 +828,7 @@ class _FeedCardState extends State<_FeedCard> {
           Positioned(
             left: 16,
             right: 16,
-            bottom: 16,
+            bottom: insets.bottom + 16,
             child: Row(
               children: [
                 FavoriteButton(
@@ -808,12 +849,12 @@ class _FeedCardState extends State<_FeedCard> {
             Positioned(
               left: 16,
               right: 16,
-              bottom: 72,
+              bottom: insets.bottom + 72,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '自动播放失败：${widget.playbackError}',
+                    '自动播放失败：${friendlyFeedError(widget.playbackError!)}',
                     key: ValueKey(
                       'immersive-feed-playback-error-${widget.index}',
                     ),
@@ -846,7 +887,7 @@ class _FeedCardState extends State<_FeedCard> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    '$_error',
+                    friendlyFeedError(_error!),
                     textAlign: TextAlign.center,
                     style: const TextStyle(color: Colors.white),
                   ),
