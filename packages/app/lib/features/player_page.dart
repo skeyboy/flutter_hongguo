@@ -28,6 +28,7 @@ import '../playback/episode_swipe.dart';
 import '../playback/episode_reveal.dart';
 import '../playback/compact_controls.dart';
 import '../playback/playback_transport.dart';
+import 'player_preparing_mask.dart';
 import '../playback/playback_failure.dart';
 import '../playback/screen_wake_lock.dart';
 import '../playback/auto_next_recovery.dart';
@@ -355,6 +356,10 @@ class _PlayerPageState extends State<PlayerPage>
   DateTime? _historySaved;
   late Duration _resumeOffset;
   Duration _resumeSnapshotOffset = Duration.zero;
+
+  /// 本次开播是否命中了已有的未完成进度。命中时用封面 + 续播提示代替
+  /// 「正在准备」的全屏转圈：源往往已在缓存/预取里，转圈只是额外的闪烁。
+  bool _resumeWithProgress = false;
 
   void _saveHistory({bool force = false}) {
     if (widget.mergeId != null ||
@@ -1212,6 +1217,8 @@ class _PlayerPageState extends State<PlayerPage>
       playbackNotice = null;
       progress = const PreparationProgress('正在准备');
       preparationStages.clear();
+      // 读到本集续播位前先按「无进度」渲染，避免上一集的续播标记闪现。
+      _resumeWithProgress = false;
     });
     _syncPageTo(selected);
     try {
@@ -1240,6 +1247,12 @@ class _PlayerPageState extends State<PlayerPage>
         );
         selected = start.index;
         if (_resumeOffset == Duration.zero) _resumeOffset = start.offset;
+        final hasResume = _resumeOffset > Duration.zero;
+        if (hasResume != _resumeWithProgress) {
+          _redraw(() => _resumeWithProgress = hasResume);
+        } else {
+          _resumeWithProgress = hasResume;
+        }
         if (position != selected) {
           _redraw(() => position = selected);
           _syncPageTo(selected);
@@ -1971,51 +1984,22 @@ class _PlayerPageState extends State<PlayerPage>
     );
   }
 
+  /// 准备期遮罩。已有未完成进度时优先显示封面 + 「从 XX:XX 续播」，不再摆
+  /// 一条「正在准备」的转圈进度条——源多半已在缓存/预取里，转圈只是闪一下；
+  /// 封面同时把首帧前的黑底盖住。真正没有进度时才显示下载进度。
+  Widget _preparingMask() => PlayerPreparingMask(
+    drama: detail.drama,
+    progress: progress,
+    hasResume: _resumeWithProgress,
+    resumeOffset: _resumeSnapshotOffset,
+  );
+
   /// 当前集承载准备/失败遮罩，Video 始终留在最底层不被翻页重建。
   Widget _episodePageOverlay(int index) {
     if (index != position) return _episodePreview(index);
     return Stack(
       children: [
-        if (preparing)
-          Positioned.fill(
-            child: ColoredBox(
-              color: Colors.black.withValues(alpha: 0.85),
-              child: Center(
-                child: SizedBox(
-                  width: 240,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.local_movies_outlined,
-                        color: Colors.white70,
-                        size: 38,
-                      ),
-                      const SizedBox(height: 24),
-                      LinearProgressIndicator(
-                        value: progress?.fraction,
-                        color: const Color(0xffef8a70),
-                        backgroundColor: Colors.white12,
-                      ),
-                      const SizedBox(height: 16),
-                      Text(
-                        progress?.label ?? '正在准备',
-                        style: const TextStyle(color: Colors.white70),
-                      ),
-                      if (progress?.fraction != null)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 8),
-                          child: Text(
-                            '${(progress!.fraction! * 100).clamp(0, 100).toStringAsFixed(0)}%',
-                            style: const TextStyle(color: Colors.white54),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
+        if (preparing) Positioned.fill(child: _preparingMask()),
         if (error != null)
           Positioned.fill(
             child: ColoredBox(

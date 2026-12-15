@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -78,9 +79,21 @@ class FakeFeedPlayer implements FeedPlayer {
   Object? throwOnOpen;
   bool disposed = false, paused = false;
   final _completed = StreamController<bool>.broadcast();
+  final _position = StreamController<Duration>.broadcast();
+  final _ready = ValueNotifier<bool>(true);
 
   /// 模拟当前媒体自然播完（media_kit completed=true）。
   void finishEpisode() => _completed.add(true);
+
+  /// 模拟播放进度推进，供 feed 落库断言。生产播放器在 position 流上同步缓存
+  /// 最新值（positionValue），这里必须一并更新，否则 feed 读缓存仍拿到旧值。
+  void emitPosition(Duration value) {
+    _lastPosition = value;
+    _position.add(value);
+  }
+
+  /// 模拟首帧到达/未到达，供封面遮罩断言。测试默认 ready=true（已有画面）。
+  void setFrameReady(bool value) => _ready.value = value;
 
   @override
   Widget get view => SizedBox.expand(key: ValueKey('feed-player-view-$id'));
@@ -92,12 +105,28 @@ class FakeFeedPlayer implements FeedPlayer {
   Stream<bool> get completed => _completed.stream;
 
   @override
+  Stream<Duration> get position => _position.stream;
+
+  Duration _lastPosition = Duration.zero;
+  Duration _lastDuration = Duration.zero;
+  @override
+  Duration get positionValue => _lastPosition;
+  @override
+  Duration get durationValue => _lastDuration;
+
+  @override
+  ValueListenable<bool> get ready => _ready;
+
+  @override
   Future<void> open(
     String vid, {
     Duration offset = Duration.zero,
     bool play = true,
   }) async {
     if (throwOnOpen != null) throw throwOnOpen!;
+    // 续播从 offset 起播：位置时钟立刻反映它，随后的 emitPosition 继续推进。
+    _lastPosition = offset;
+    _lastDuration = const Duration(seconds: 100);
     log.opens.add((id: id, vid: vid, offset: offset));
   }
 
@@ -108,6 +137,8 @@ class FakeFeedPlayer implements FeedPlayer {
   Future<void> dispose() async {
     disposed = true;
     await _completed.close();
+    await _position.close();
+    _ready.dispose();
   }
 }
 
@@ -737,4 +768,164 @@ void main() {
     expect(raw, isNot(contains('stack#42')));
     expect(raw, isNotEmpty);
   });
+
+  // ---- 播放进度同步 / 首帧封面 / 边下边播 -------------------------------
+
+  testWidgets(
+    'feed playback writes resumable progress into the shared library',
+    (tester) async {
+      final catalog = _FeedCatalog(
+        [
+          CatalogPage([_drama('d1', '剧一')]),
+        ],
+        details: {'d1': _twoEpisodes('d1', '剧一')},
+      );
+      final runtime = FakeRuntime(catalog);
+      final library = personalLibraryFor(runtime);
+      final log = FakePlaybackLog();
+      final launches = LaunchLog();
+      await tester.pumpWidget(
+        _app(
+          runtime,
+          playerFactory: _fakeFactory(log),
+          launchPlayer: launches.stub,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 内嵌播放器推进到第 37 秒。周期性落库有 10 秒节流，进入播放页这一刻
+      // 走强制保存分支，把当前位置写回共享库——这是 feed→播放页的同步点。
+      log.players.single.emitPosition(const Duration(seconds: 37));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('immersive-feed-play-0')));
+      await tester.pumpAndSettle();
+
+      expect(library.latestFor('d1')?.vid, 'd1-v7');
+      expect(library.episodeFor('d1', 'd1-v7')?.positionMs, 37000);
+    },
+  );
+
+  testWidgets('tapping play hands the LIVE position to the full player', (
+    tester,
+  ) async {
+    final catalog = _FeedCatalog(
+      [
+        CatalogPage([_drama('d1', '剧一')]),
+      ],
+      details: {'d1': _twoEpisodes('d1', '剧一')},
+    );
+    final log = FakePlaybackLog();
+    final launches = LaunchLog();
+    await tester.pumpWidget(
+      _app(
+        FakeRuntime(catalog),
+        playerFactory: _fakeFactory(log),
+        launchPlayer: launches.stub,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // feed 里已经播到第 50 秒，卡片加载时的续播位仍是 0。
+    log.players.single.emitPosition(const Duration(seconds: 50));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('immersive-feed-play-0')));
+    await tester.pumpAndSettle();
+
+    expect(launches.calls, hasLength(1));
+    expect(launches.calls.single.offset, const Duration(seconds: 50));
+  });
+
+  testWidgets('swiping away saves progress and swiping back resumes it', (
+    tester,
+  ) async {
+    final catalog = _FeedCatalog(
+      [
+        CatalogPage([_drama('d1', '剧一'), _drama('d2', '剧二')]),
+      ],
+      details: {
+        'd1': _twoEpisodes('d1', '剧一'),
+        'd2': DramaDetail(Drama(id: 'd2', title: '剧二', episodeCount: 1), [
+          Episode(vid: 'd2-v9', index: 9),
+        ]),
+      },
+    );
+    final log = FakePlaybackLog();
+    await tester.pumpWidget(
+      _app(FakeRuntime(catalog), playerFactory: _fakeFactory(log)),
+    );
+    await tester.pumpAndSettle();
+
+    log.players.first.emitPosition(const Duration(seconds: 22));
+    await tester.pumpAndSettle();
+
+    final pageView = tester.widget<PageView>(find.byType(PageView));
+    pageView.controller!.jumpToPage(1);
+    await tester.pumpAndSettle();
+
+    // 切走后新页换成 d2，旧剧的 22 秒已落库。
+    expect(log.lastVid, 'd2-v9');
+
+    pageView.controller!.jumpToPage(0);
+    await tester.pumpAndSettle();
+
+    // 滑回来从 22 秒续播，而不是从头。
+    expect(log.opens.last.vid, 'd1-v7');
+    expect(log.opens.last.offset, const Duration(seconds: 22));
+  });
+
+  testWidgets('video surface stays transparent until the first frame', (
+    tester,
+  ) async {
+    final catalog = _FeedCatalog([
+      CatalogPage([_drama('a', '剧A')]),
+    ]);
+    final log = FakePlaybackLog();
+    await tester.pumpWidget(
+      _app(FakeRuntime(catalog), playerFactory: _fakeFactory(log)),
+    );
+    await tester.pumpAndSettle();
+
+    // fake 默认 ready=true（有画面）。
+    AnimatedOpacity gate = tester.widget<AnimatedOpacity>(
+      find.byKey(const ValueKey('immersive-feed-frame-0')),
+    );
+    expect(gate.opacity, 1.0);
+
+    // 首帧未到：透明度降为 0，底层封面露出，Video 仍挂在树里解码。
+    log.players.single.setFrameReady(false);
+    await tester.pumpAndSettle();
+    gate = tester.widget<AnimatedOpacity>(
+      find.byKey(const ValueKey('immersive-feed-frame-0')),
+    );
+    expect(gate.opacity, 0.0);
+    expect(find.byKey(const ValueKey('feed-player-view-0')), findsOneWidget);
+  });
+
+  test(
+    'feedPlaybackSource prefers the early stream when progressive is on',
+    () async {
+      final early = await feedPlaybackSource(_EarlyJob());
+      expect(early.source, 'http://127.0.0.1:9/prefix');
+      expect(early.early, isTrue);
+
+      final whole = await feedPlaybackSource(_WholeJob());
+      expect(whole.source, 'file:///movie.mp4');
+      expect(whole.early, isFalse);
+    },
+  );
+}
+
+class _WholeJob implements PlaybackJob {
+  @override
+  Future<String> get source => Future.value('file:///movie.mp4');
+  @override
+  void cancel() {}
+  @override
+  void release() {}
+}
+
+class _EarlyJob extends _WholeJob implements EarlyPlayableJob {
+  @override
+  Future<String?> get earlySource => Future.value('http://127.0.0.1:9/prefix');
 }

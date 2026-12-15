@@ -6,6 +6,7 @@ import 'package:hongguo_api/hongguo_api.dart';
 
 import '../navigation/app_navigation.dart';
 import '../personal/favorite_button.dart';
+import '../personal/personal_library.dart';
 import '../platform/runtime.dart';
 import '../playback/playback_failure.dart';
 import '../widgets/drama_cover.dart';
@@ -306,9 +307,58 @@ class _ImmersiveFeedPageState extends State<ImmersiveFeedPage> {
     }
   }
 
+  /// 当前内嵌播放器正在播放的分集。进度写入以它为准，而不是卡片加载时的旧
+  /// 续播位——后者在 feed 里播了几分钟后已经过时。
+  ({DramaDetail detail, int episodeIndex})? _playing;
+  StreamSubscription<Duration>? _progressSub;
+  DateTime? _lastProgressSave;
+
+  /// 把内嵌播放的实时进度写回共享个人库，使 feed 与独立播放页看到同一续播位。
+  /// 节流 10 秒与 PlayerPage 一致；切集、点击进播放页、离页时强制写。
+  void _saveFeedProgress({bool force = false}) {
+    final playing = _playing;
+    final player = _player;
+    if (playing == null || player == null) return;
+    final episodes = playing.detail.episodes;
+    final index = playing.episodeIndex;
+    if (index < 0 || index >= episodes.length) return;
+    final position = player.positionValue;
+    if (position <= Duration.zero && !force) return;
+    final now = DateTime.now();
+    if (!force &&
+        _lastProgressSave != null &&
+        now.difference(_lastProgressSave!).inSeconds < 10) {
+      return;
+    }
+    _lastProgressSave = now;
+    final episode = episodes[index];
+    unawaited(
+      personalLibraryFor(widget.runtime)
+          .record(
+            WatchRecord(
+              drama: playing.detail.drama,
+              vid: episode.vid,
+              episode: episode.index,
+              positionMs: position.inMilliseconds,
+              durationMs: player.durationValue.inMilliseconds,
+              updated: now,
+              quality: settingsFor(widget.runtime).defaultQuality,
+            ),
+          )
+          .catchError((Object _) {}),
+    );
+  }
+
   /// 把当前播放器的释放（pause + dispose）排到队列尾部；重复调用只排一次，
   /// 因为 _player 被立刻置空，闭包捕获的是局部引用。
   void _releasePlayer() {
+    // 滑走/离页即落库：切断时钟前按缓存位置强制保存这一集，下一页（或再次
+    // 滑回）经共享 PersonalLibrary 读到同一进度。
+    _saveFeedProgress(force: true);
+    _progressSub?.cancel();
+    _progressSub = null;
+    _playing = null;
+    _lastProgressSave = null;
     _playerFailures?.cancel();
     _playerFailures = null;
     final player = _player;
@@ -394,6 +444,10 @@ class _ImmersiveFeedPageState extends State<ImmersiveFeedPage> {
       );
       if (mounted) setState(() {}); // 把 video surface 挂进当前页卡片
     }
+    // 记录这次开播的分集：进度时钟只写给真正正在播的 vid。
+    _playing = (detail: detail, episodeIndex: episodeIndex);
+    _lastProgressSave = null;
+    _progressSub ??= player.position.listen((_) => _saveFeedProgress());
     try {
       if (mounted && _playbackErrorPage == pageIndex) {
         setState(() {
@@ -402,6 +456,8 @@ class _ImmersiveFeedPageState extends State<ImmersiveFeedPage> {
         });
       }
       await player.open(episodes[episodeIndex].vid, offset: offset, play: true);
+      // 起播即落一次库：即使这一集未播满 10 秒，点进播放页/滑走也能续到 offset。
+      _saveFeedProgress(force: true);
     } catch (error) {
       _onPlaybackFailure(pageIndex, error);
     }
@@ -706,15 +762,15 @@ class _FeedCardState extends State<_FeedCard> {
     final detail = _detail;
     if (detail == null || detail.episodes.isEmpty) return;
     final target = (startAt ?? _selected).clamp(0, detail.episodes.length - 1);
+    // 点进去的续播位取内嵌播放器的实时时钟，而不是这张卡片加载时的旧
+    // _resumeOffset——否则 feed 里播了几分钟后点进去会倒退回去。
+    final live = widget.player?.positionValue ?? Duration.zero;
+    final offset = target == _selected && live > Duration.zero
+        ? live
+        : (target == _resumeIndex ? _resumeOffset : Duration.zero);
     await widget.onSuspend();
     if (!mounted) return;
-    await widget.launchPlayer(
-      context,
-      widget.runtime,
-      detail,
-      target,
-      target == _resumeIndex ? _resumeOffset : Duration.zero,
-    );
+    await widget.launchPlayer(context, widget.runtime, detail, target, offset);
     final library = personalLibraryFor(widget.runtime);
     await library.flush();
     if (!mounted) return;
@@ -771,8 +827,21 @@ class _FeedCardState extends State<_FeedCard> {
         children: [
           Positioned.fill(child: DramaCover(drama: display)),
           // 封面之上、遮罩与信息之下：播放中即画面，失败/滑走即回到封面。
+          // 首帧未解码前 Video 会渲染成黑色——此时保持它透明，让下面的封面
+          // 露出来；ready 翻转后淡入真实画面。避免切剧/起播瞬间的黑屏空白。
+          // Video 始终挂在树里（只是透明），解码照常进行。
           if (widget.player != null)
-            Positioned.fill(child: widget.player!.view),
+            Positioned.fill(
+              child: ValueListenableBuilder<bool>(
+                valueListenable: widget.player!.ready,
+                builder: (context, frameReady, _) => AnimatedOpacity(
+                  key: ValueKey('immersive-feed-frame-${widget.index}'),
+                  opacity: frameReady ? 1 : 0,
+                  duration: const Duration(milliseconds: 180),
+                  child: widget.player!.view,
+                ),
+              ),
+            ),
           const DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(

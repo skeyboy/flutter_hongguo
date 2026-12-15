@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:hongguo_api/hongguo_api.dart';
 import 'package:media_kit/media_kit.dart';
@@ -30,6 +31,21 @@ abstract interface class FeedPlayer {
   /// must be ignored by callers.
   Stream<bool> get completed;
 
+  /// Position clock of the open media. The feed samples it to persist
+  /// per-episode progress into the shared personal library, so inline feed
+  /// playback and the full player resume at the same place.
+  Stream<Duration> get position;
+
+  /// Last known position/duration, readable even after teardown. Used for a
+  /// force-save at detach time, when the stream may already be closing.
+  Duration get positionValue;
+  Duration get durationValue;
+
+  /// Turns true once the decoder has produced the first frame of the current
+  /// [open]. Until then the feed keeps the cover above the surface so a
+  /// black/empty first frame never flashes.
+  ValueListenable<bool> get ready;
+
   /// Resolve [vid] through `runtime.prepare` and start playing it. A new
   /// [open] supersedes the previous one on the same instance (in-place episode
   /// switch); a superseded call neither throws nor tears the player down.
@@ -37,6 +53,24 @@ abstract interface class FeedPlayer {
 
   Future<void> pause();
   Future<void> dispose();
+}
+
+/// Picks the URL to open for a feed playback job.
+///
+/// When the runtime offers a progressive lane (encrypted CENC source, the
+/// 「边下边播」setting on, non-manual transfer), [EarlyPlayableJob.earlySource]
+/// resolves to a loopback origin serving already-decrypted bytes while the
+/// rest of the file is still downloading. Opening that URL is what makes the
+/// feed start on a growing stream instead of waiting for the whole file.
+/// Every other case falls back to the complete, verified local file.
+Future<({String source, bool early})> feedPlaybackSource(
+  PlaybackJob job,
+) async {
+  if (job is EarlyPlayableJob) {
+    final early = await (job as EarlyPlayableJob).earlySource;
+    if (early != null) return (source: early, early: true);
+  }
+  return (source: await job.source, early: false);
 }
 
 typedef FeedPlayerFactory = FeedPlayer Function(AppRuntime runtime);
@@ -79,9 +113,23 @@ class MediaKitFeedPlayer implements FeedPlayer {
     // 首帧之后才知道真实宽高；用它按屏幕方向自适应取景，而不是猜 9:16。
     _widthSub = _player.stream.width.listen((value) {
       _dimensions.value = (value, _dimensions.value.$2);
+      if ((value ?? 0) > 0 && (_dimensions.value.$2 ?? 0) > 0) {
+        _ready.value = true;
+      }
     });
     _heightSub = _player.stream.height.listen((value) {
       _dimensions.value = (_dimensions.value.$1, value);
+      if ((_dimensions.value.$1 ?? 0) > 0 && (value ?? 0) > 0) {
+        _ready.value = true;
+      }
+    });
+    // Position stream is the source of truth for resumable progress. Cache the
+    // latest values so a force-save at detach still has a valid clock.
+    _positionSub = _player.stream.position.listen((value) {
+      _lastPosition = value;
+    });
+    _durationSub = _player.stream.duration.listen((value) {
+      _lastDuration = value;
     });
   }
 
@@ -90,7 +138,11 @@ class MediaKitFeedPlayer implements FeedPlayer {
   late final VideoController _controller;
   StreamSubscription<String>? _errorSub;
   StreamSubscription<int?>? _widthSub, _heightSub;
+  StreamSubscription<Duration>? _positionSub, _durationSub;
   final _dimensions = ValueNotifier<(int?, int?)>((null, null));
+  final _ready = ValueNotifier<bool>(false);
+  Duration _lastPosition = Duration.zero;
+  Duration _lastDuration = Duration.zero;
   PlaybackJob? _job;
   int _openSeq = 0;
   bool _disposed = false;
@@ -118,12 +170,31 @@ class MediaKitFeedPlayer implements FeedPlayer {
   Stream<bool> get completed => _player.stream.completed;
 
   @override
+  Stream<Duration> get position => _player.stream.position;
+
+  @override
+  Duration get positionValue => _lastPosition;
+
+  @override
+  Duration get durationValue => _lastDuration;
+
+  @override
+  ValueListenable<bool> get ready => _ready;
+
+  @override
   Future<void> open(
     String vid, {
     Duration offset = Duration.zero,
     bool play = true,
   }) async {
     final seq = ++_openSeq;
+    // Every new episode is a new first frame: hold the cover until the decoder
+    // reports dimensions again instead of flashing the previous episode's pane.
+    _ready.value = false;
+    // 续播从 offset 起播：在首个 position 事件到达前，缓存时钟就应是 offset，
+    // 否则 feed 的「起播即落库」会把已保存的进度写成 0。
+    _lastPosition = offset;
+    _lastDuration = Duration.zero;
     final job = _runtime.prepare(
       vid,
       quality: settingsFor(_runtime).defaultQuality,
@@ -131,15 +202,31 @@ class MediaKitFeedPlayer implements FeedPlayer {
     _job?.cancel();
     _job = job;
     try {
-      final source = await job.source;
+      final resolved = await feedPlaybackSource(job);
       if (_disposed || seq != _openSeq) {
         job.release();
         return;
       }
       await _player.open(
-        Media(source, start: offset > Duration.zero ? offset : null),
+        Media(resolved.source, start: offset > Duration.zero ? offset : null),
         play: play,
       );
+      if (resolved.early) {
+        // The growing origin backs the frames already on screen; the completed
+        // file is off the playback path. Still await it so a transfer that dies
+        // before its last byte is reported through the failure stream, without
+        // tearing down a picture the viewer is already watching.
+        unawaited(
+          job.source.then(
+            (_) {},
+            onError: (Object error) {
+              if (!_disposed && seq == _openSeq && !_failures.isClosed) {
+                _failures.add(error);
+              }
+            },
+          ),
+        );
+      }
     } catch (error) {
       if (identical(_job, job)) _job = null;
       job.release();
@@ -168,8 +255,12 @@ class MediaKitFeedPlayer implements FeedPlayer {
     _errorSub = null;
     await _widthSub?.cancel();
     await _heightSub?.cancel();
+    await _positionSub?.cancel();
+    await _durationSub?.cancel();
     _widthSub = _heightSub = null;
+    _positionSub = _durationSub = null;
     _dimensions.dispose();
+    _ready.dispose();
     final job = _job;
     _job = null;
     // Cancel preparation now, return the lease only after the player closed —
